@@ -1,0 +1,173 @@
+# UIWeaver Technical Decisions
+
+## 2026-11-09 — Phase 3 review stays read-only until Phase 4
+
+**Selection note:** The initial operation-level Select All/Select None prototype described below was superseded by the next decision, which uses document-named groups and individual ungrouped components.
+
+**Window flow:** Use one persistent **Tools → UI Weaver → Document Builder** window for document choice, Analyze, review, and the future Build action. The separate progress window is temporary and appears only during Phase 4 execution. The legacy whole-document Build entry is hidden until it is replaced by the reviewed-selection executor.
+
+**Decision:** The Phase 3 analysis window lets users select individual proposed operations or all/none, shows the selected count, and reports when selected operations depend on unselected operations. The Build action remains visibly disabled in this checkpoint. Scene mutation, Undo, and the separate progress/cancel window are implemented together in Phase 4.
+
+**Reasoning:** The user must be able to review and adjust a deterministic plan before it is connected to scene mutation. The existing plan is not yet an executable, revalidated operation model; applying selected pieces through the prototype builder would silently reinterpret the document and could leave a partial scene update.
+
+**Consequences:** Phase 3 needs Unity visual/interaction review before it closes. Phase 4 must consume the reviewed selection directly, validate its dependencies and freshness, and apply it with rollback behavior; it must not route back through the legacy whole-document Build path.
+
+## 2026-11-09 — Use document-named groups for build review
+
+**Decision:** Add optional `buildGroup` review metadata to each UIW element. Elements sharing the same nonblank label are reviewed and selected together; labels are trimmed and compared case-insensitively. All their object and configured-component operations appear inside that group. If omitted, each element/control and each configured Component stays individually selectable. This metadata is not rendered and does not create a GameObject. The field is additive and optional, so it does not require a schema-version increment.
+
+**UX decision:** Remove Select All/Select None and selection by technical operation type from the primary review flow. Use the AI-authored group names plus individual checkboxes for ungrouped changes. Show readable action labels and summaries by default; place stable IDs and low-level operation data behind an opt-in Technical details foldout.
+
+**Reasoning:** Large interfaces are easier to review as meaningful design sections such as "Primary Navigation" than as a flat list of IDs or implementation verbs. Ungrouped documents retain fine-grained control. Hiding IDs by default improves comprehension without discarding traceability for debugging.
+
+**Consequence:** The Phase 4 executor must apply exactly the checked plan, including component-level selection and dependencies. A selected custom component must require its owning object and only its own required components; it must not accidentally require unrelated components on the same object.
+
+## 2026-11-06 — Record the AI-to-JSON-to-UGUI roadmap
+
+**Decision:** Maintain the cross-session implementation plan in `ROADMAP.md`. UIWeaver remains a user-controlled translator from AI-authored JSON to native Unity UI. The roadmap treats canvases, full RectTransform/layout data, and generic compiled components as document concepts; the AI skill is a separate authoring aid and never executes Build.
+
+**Trade-off:** A comprehensive document schema gives AI and users more expressive control, but increases validation, migration, and test requirements. Multiple Canvases can isolate rebuild work for static/dynamic groups, while additional Canvas boundaries can affect batching and draw work. Therefore Canvas splitting is an explicit document choice or a measured suggestion, not an automatic universal optimization. Responsive behavior must use the combination of CanvasScaler, anchors/pivots, and layout components appropriate to the design.
+
+**Evidence:** Unity's UI optimization guidance recommends separating static and dynamic canvases in suitable workloads, while Unity's Canvas Scaler and RectTransform documentation describes their separate roles in scaling and parent-relative layout. The roadmap records links and implementation milestones. This decision documents intended direction; it does not assert that those features are implemented.
+
+## 2026-11-07 — Plan explicit event, dependency, and input workflows
+
+**Decision:** Extend `ROADMAP.md` to include validated UnityEvent method bindings, same-object `RequireComponent` verification, explicit cross-object dependencies, input backend/EventSystem compatibility review, and an opt-in scene-level input remediation in the pre-build plan. The proposed Editor UX shows diagnostics and an enumerated change summary before the user's Build action.
+
+**Trade-off:** Persistent listeners fit Editor-generated scene content and survive saving/reopening, but must be applied idempotently and without replacing user listeners. Runtime-created UI would need a distinct listener lifecycle. Unity can add `[RequireComponent]` dependencies but cannot infer arbitrary external managers or configure their fields. Input settings and package installation are project-level decisions, so the tool will report incompatibility and offer explicit actions without silently changing them.
+
+**Evidence:** The user's requirements in the attached planning note and Unity's `RequireComponent`, `UnityEventTools`, and `InputSystemUIInputModule` documentation. This is a roadmap decision, not an implementation claim.
+
+## 2026-11-08 — Phase 0: native uGUI target and optional input dependencies
+
+**Decision:** The first translator target is native uGUI. Input System is not a required UIWeaver package dependency. UIWeaver will support input through compiled project/Unity components and serialized configuration, report detectable setup or missing-dependency problems in an organized way, and leave package installation, backend selection, and project-wide settings to the user. UIWeaver does not implement a replacement input system.
+
+**Trade-off:** Package-agnostic integration keeps UIWeaver usable in varied projects, but diagnostics can only identify a missing package when project/catalog/document metadata connects the unresolved type or assembly to that dependency. Otherwise it must report the missing type and state that its origin is unknown. The current builder directly references `InputSystemUIInputModule`, so this accepted product direction requires removing or isolating that compile-time dependency in a later implementation phase.
+
+**Phase 0 result:** Host/source inventory and representative forward-translator acceptance scope are recorded in `ROADMAP.md`. Reverse export and identity strategy remain deferred for stakeholder review. No Unity visual/interactive checks were run.
+
+## 2026-11-08 — Phase 1: schema 4 document model draft
+
+**Status:** Phase 1 design review complete; no parser or builder implementation authorized by this design entry.
+
+**Proposed model:** One flat `objects` array with stable IDs and `parentId` references makes parent order independent of file order. Canvas is native metadata on a Canvas GameObject in the same object hierarchy. Each object carries full RectTransform data and ordered generic compiled Components with their own stable IDs. Component values use structured JSON and reserved stable asset, document-object, document-component, and named scene-reference tokens. Explicit events refer to component IDs and methods rather than arbitrary code.
+
+**Trade-offs and limits:** This provides a single composable uGUI object model and reliable references to repeated component types, at the cost of a richer semantic validator beyond JSON Schema. The open object/component model is not a closed list of UI controls: compatible compiled user and third-party Components can be composed when their serialized setup is expressible. Naming a type does not guarantee package-specific prefab, custom inspector, editor-only setup, or custom serialization workflows; these must be diagnosed until an explicit adapter/capability exists. `GlobalObjectId`/sidecar identity for arbitrary existing UI remains deferred; named scene-reference tokens are for reviewed forward-build mappings only. Asset GUID/fileID references are stable across path moves but require Editor resolution. `[SerializeReference]`, custom serialization, and complete generic Unity property coverage require adapters and are not promised by the base schema. Requirements metadata helps diagnostics but never authorizes package installation.
+
+**Artifacts:** `DOCUMENT_FORMAT.md`, `UIW.schema.json`, `Examples/Schema4Draft.json`, and internal-only `AI_SKILL_DRAFT.md`. The example is not accepted by the current builder (which supports schema 1–3). The user delegated the schema review and accepted the behavior-preserving migration and open-component principles. The reviewed design is the Phase 2 target; implementation must surface incompatible findings before changing the contract.
+
+## 2026-11-08 — Preserve Unity semantics during migration and event binding
+
+**Decision:** Schema migrations only change document representation. They preserve hierarchy, serialized values, component order, references, and resulting Unity behavior when the new format can express them. Unsupported or ambiguous data produces a useful diagnostic and blocks the affected operation; migration must not silently reset/drop it or “improve” behavior. UnityEvent bindings explicitly distinguish dynamic event arguments from static void/object/int/float/string/bool calls and validate method/argument compatibility.
+
+**Reasoning:** Users expect a translator/migrator to preserve the Unity setup they authored. Silent coercion or dropped listener arguments can produce a valid-looking UI that behaves differently. The static schema describes argument shape; the Unity Editor validator checks actual signatures and Unity-version support.
+
+**Consequences:** Some documents will require a user to resolve unsupported custom serialization or package-specific setup before Build. The base format does not promise to instantiate every package's prefab or reproduce custom inspector workflows; add an explicit adapter/capability before claiming those workflows are supported.
+
+## 2026-11-08 — Phase 2 read-only preflight and deletion safety
+
+**Decision:** Add a read-only Editor analysis command that validates the currently implemented schema versions 1–3 and emits a deterministic proposed-operation report. It may describe additions, updates, required-component dependencies, and current EventSystem setup, but it never changes scene objects. Do not infer deletion from a UIW ID missing in the selected document.
+
+**Reasoning:** The current scene marker stores only an element ID, not a document identity/ownership link. Treating every unmatched marker as belonging to the selected JSON could remove content generated from another document or content the user still wants. A deletion proposal needs an explicit ownership model first.
+
+**Trade-offs and limits:** This checkpoint makes preflight usable against the current prototype, not the reviewed schema 4 draft. The analyzer reports that the existing builder still imposes Input System setup; removing that coupling and making setup user-selected remains required before the product can claim the accepted optional-input behavior. The current reflection binder is cached but does not yet expose a complete browsable field/tooltips catalog.
+
+## 2026-11-06 — Audit baseline and first milestone proposal
+
+**Status:** Audit baseline recorded; proposed first milestone has an initial implementation in `Runtime/`, `Editor/`, and `Examples/`.
+
+**Observed context:** The host project is Unity 6000.3.16f1, URP 17.3.0, and UGUI 2.0.0. URP assets include PC and Mobile renderers. The enabled build scene is `Assets/Scenes/SampleScene.unity`. The designated `Assets/AZSoftStudio/UI Furnace Weaver` directory has no implementation source, assembly definitions, shaders, `.uiw` files, or product documentation. Packages include Input System 1.19.0, Test Framework 1.6.0, Timeline 1.8.12, Visual Scripting 1.9.11, AI Navigation 2.0.12, and Multiplayer Center 1.0.1, in addition to UGUI/URP and Unity modules. No direct UIWeaver overlap exists in the inspected source because no package source is present.
+
+**Decision:** Use a small, explicit runtime/editor separation; do not introduce AI or animation dependencies into the document core. Keep UGUI as the runtime rendering backend and UI Toolkit for the Editor Build window. Use Unity's built-in `JsonUtility` for the initial schema to avoid a new serialization package dependency. Keep the UIW semantic document version separate from an integer `schemaVersion` so patch/minor/major content updates do not imply parser incompatibility. Use `.json` assets until a `.uiw` ScriptedImporter exists. The Build window uses `InputSystemUIInputModule` because the host project is configured for the new Input System only.
+
+**Reasoning:** Unity requires runtime code to compile in player builds without `UnityEditor`. The product requirements prioritize native Unity UI and optional AI. The project already includes Input System 1.19.0 and configures new-input-only handling, making the legacy UGUI input module an incompatible choice for generated buttons.
+
+**First milestone delivered as an initial implementation:** Define version 1 JSON shape with stable canvas/element IDs and a semantic document version; parse/serialize with `JsonUtility`; validate supported schema, unique IDs, hierarchy references/cycles, element types, colors, and sizes; expose `AZSoftStudio/UIWeaver/Build UI From Document` to create or update a native UGUI Canvas, Text, Button, CanvasScaler, GraphicRaycaster, and new-input EventSystem using IDs. `Examples/MainMenu.json` contains a title and Play button. The Editor builder uses a single ID scan plus dictionary lookups; document validation walks the hierarchy in linear time. Project and AI-authored UI document changes are recorded in standalone `CHANGELOG.md`; JSON files do not embed change-log arrays. Theme, animation, procedural geometry, and AI remain out of scope.
+
+## 2026-11-06 — Keep per-element IDs for now
+
+**Status:** User requested postponing the proposed Canvas-level ID registry redesign.
+
+**Decision:** Keep `UIWElementIdentity` on generated elements for this iteration. Do not change the ID storage architecture until the user reopens the discussion.
+
+**Reasoning:** The component approach already exists and has a simple build-time lookup path. The registry alternative should be evaluated separately before replacing a working approach; no per-frame identity processing is performed by the current component.
+
+## 2026-11-06 — Reference compiled scripts and configure serialized fields
+
+**Decision:** Elements can list compiled runtime `MonoBehaviour` classes by namespace-qualified name, with explicit typed values for Unity-serialized field paths. Build a type index once per Editor domain, validate fields and values, and apply settings in the Editor Build action. JSON contains no executable source. A `scene` field kind resolves a project scene asset path to either a runtime string path or a `UIWSceneReference` value; the target must be enabled in Build Settings. The serializable `UIWSceneReference` runtime class stores only the path and has an Editor-only property drawer that presents a SceneAsset picker.
+
+**Reasoning:** This supports user-authored behavior while keeping arbitrary code review/compilation in the normal Unity workflow and keeping runtime parsing independent of Editor APIs. `SceneAsset` belongs to `UnityEditor` and is unsuitable as a runtime script field. The supplied host currently has only `SampleScene` enabled, so the sample config uses that target.
+
+**Consequences and limits:** The initial binder supports Unity-serialized public or `[SerializeField]` fields with the kinds documented in `SCRIPT_BINDING.md`. Collection editing, arbitrary property setters, cross-element references, and uncompiled C# source are not supported. Reflection and `SerializedObject` configuration occur during the Editor Build command; configured components may have their own runtime costs.
+
+**Consequences and open questions:** `JsonUtility` is intentionally limited to Unity-serializable data shapes; richer polymorphism or unknown-field diagnostics may require a deliberate schema/parser change later. The build path is Editor-only and has not yet been compiled or exercised in Unity. This does not establish a minimum supported Unity version beyond the currently observed host.
+
+## 2026-11-06 — Showcase current schema without scene dependencies
+
+**Decision:** Add a nested dashboard example using only the currently supported `Text` and `Button` element types. Demonstrate custom script configuration with a separate example `MonoBehaviour` that updates its own button label and color. Remove scene-loading configuration from the basic Main Menu example.
+
+**Reasoning:** A showcase should be buildable without project-specific scenes or Build Settings setup. The current schema can demonstrate hierarchy, text, color, button generation, and typed script fields, but it does not yet describe panel/image primitives, themes, or animations. Colored buttons with text children are used as cards until those primitives are implemented.
+
+**Consequences:** The example is functionally interactive, but its visual vocabulary reflects the schema's current limits. It does not imply that theme or animation systems are implemented.
+
+## 2026-11-06 — Allow unlabeled decorative buttons
+
+**Decision:** Add optional `hideLabel` to `UIWElement`, defaulting to false for existing documents. When true on a Button, the builder disables its generated Text graphic and validation no longer requires label text.
+
+**Reasoning:** The dashboard uses a button's colored graphic as a background card. Requiring whitespace or a fake visible label makes validation fragile and yields poor generated UI. The optional flag keeps existing Button documents compatible while allowing decorative button graphics.
+
+**Superseded:** The next schema update removes the label requirement entirely and adds a separate Sprite-backed `Image` element type, so decorative graphics no longer need to be modeled as Buttons.
+
+## 2026-11-06 — Separate Button behavior, Image graphics, and label content
+
+**Decision:** Permit empty Button text, add `Image` elements with required Sprite asset paths, and preflight those Sprite references before changing the active scene. Reset generated local transforms to identity on each build.
+
+**Reasoning:** A Unity Button is an interaction component whose visual does not have to include text; its target graphic can provide the entire appearance. Decorative images belong in an Image element. Clear separation avoids rejecting valid icon-only controls. Sprite preflight catches broken paths before scene mutation. Resetting generated local transforms makes rebuilds deterministic even after manual scaling.
+
+**Validation flexibility:** Require a positive font size only when text is rendered, accept zero-width/height layout elements, and allow any finite color components so callers can use HDR values where their rendering setup supports them. Non-finite values and negative dimensions remain invalid.
+
+**Schema compatibility:** Sprite-backed Images require `schemaVersion: 2`. The parser continues to accept version 1 documents containing the existing Text and Button types; schema and content versions remain separate.
+
+## 2026-11-06 — Open component model for third-party UI
+
+**Decision:** Schema version 3 adds generic `Node` elements and `components` entries. Each entry names a concrete runtime Unity `Component`; the Editor Build path resolves, validates, attaches, and sets its serialized fields. Same-element and stable-ID references can connect serialized component fields. Existing `scripts` entries remain readable and are handled by the same binder. Text, Button, and Image remain convenience presets.
+
+**Reasoning:** A commercial UI authoring tool cannot anticipate every third-party UI control in a closed element-type list. Unity UI controls and third-party widgets are components on GameObjects, so an open component reference lets documents use packages installed by each project without a UIWeaver adapter for every package.
+
+**Trade-offs and limits:** The class must already compile into a player/runtime assembly and be addable as a Unity `Component`; JSON never compiles code. Only supported Unity-serialized field kinds can be set. Arbitrary method calls, Editor-only classes, references to pre-existing non-UI scene objects, runtime-only properties, and UnityEvent persistent-call graphs remain out of scope. Type discovery is cached and binding runs only during Build.
+
+## 2026-11-09 — Review plan selection and dependency explanations
+
+**Decision:** Keep named `buildGroup` values as review-only metadata. Groups start collapsed, expand on demand, and their checkbox selects or clears all proposed changes in that group. Provide a Select All action, while retaining individual selection for ungrouped changes. Show human-readable dependency names and reasons in the detail panel and when a selected change is missing a prerequisite.
+
+**Reasoning:** Large generated UIs should be reviewed by meaningful sections without forcing users to scan every technical operation. A dependency should explain what Unity needs, which component requires it, and why it must be present before a related operation. Stable operation IDs remain in collapsed technical details for diagnostics.
+
+**Phase boundary:** The current phase reviews a proposed plan only. Build remains disabled until Phase 4 implements safe application of the selected plan with Undo; exposing the older whole-document executor would bypass the user's reviewed selection.
+
+## 2026-11-09 — Make review groups and dependencies visually navigable
+
+**Decision:** Render group expand/collapse with Unity's native Foldout caret, distinguish group headers from their indented change rows, and show the primary element operation before generated requirement entries. Dependency details expose clickable links to the operation(s) that require the dependency; following one expands the group and focuses that operation.
+
+**Reasoning:** A long flat list makes grouping hard to perceive, while an unlabeled dependency does not explain why it is present. Native foldout language, visual hierarchy, and bidirectional navigation make these relationships scannable and traceable without exposing IDs in the normal view.
+
+## 2026-11-09 — Keep reviewed selections dependency-consistent
+
+**Decision:** Separate bulk selection from search using a mixed-state Select All toggle and a Deselect All action. Selecting a proposed operation selects its prerequisites; deselecting it removes dependent operations and removes a prerequisite only when no other selected operation needs it. Keep selected-operation details in a visibly separated inspector-style region beneath the virtualized operation list.
+
+**Reasoning:** Users should be able to select or omit a UI part without manually finding and reconciling dependency rows. Cascading keeps the review plan internally consistent while preserving shared support changes used by other selected parts. The mixed toggle communicates partial selection using a familiar control state.
+
+## 2026-11-09 — Apply reviewed plans as a cancellable Undo transaction
+
+**Decision:** Build only the current reviewed operation IDs. Reanalyze and compare the source/target plan immediately before scene mutation. Apply work incrementally through a temporary progress window inside one named Unity Undo group; cancellation or an operation exception reverts that build group. Create selected objects before applying parent relationships and attach all selected configured components before assigning serialized references. Do not save the scene automatically.
+
+**Input boundary:** Do not select, add, disable, or configure an input backend implicitly. Report a missing EventSystem as information and let the project owner configure the input setup appropriate to their installed Unity packages. This removes the builder's compile-time dependency on the Input System package.
+
+**Scope:** The first Phase 4 implementation applies the current schema 1–3 model. It does not claim support for layout/render-mode/multi-Canvas schema features that the active format cannot express yet; those remain roadmap work.
+
+## 2026-11-09 — Keep advanced document capabilities inside Phase 4
+
+**Decision:** Multiple root/nested Canvases, full RectTransform/layout data, and generic serialized UI component properties are Phase 4 translator requirements. The schema 4 design draft is the target contract; the current schema 1–3 executor is only a first vertical slice and does not close Phase 4. Implement the schema/migration and validation before connecting those fields to review and scene mutation.
+
+**Reasoning:** The user correctly identified a gap between the accepted schema 4 plan and the narrow first executor. Leaving these capabilities vague until Phase 5 or 6 would defer core translator work and make the current prototype look more complete than it is. Phase 5 verifies broader input/package behavior; Phase 6 packages the AI skill after the schema/build contract stabilizes.
+
+**Property boundary:** Any compiled runtime Component is eligible when its serialized field types have a supported value adapter. This is broader than a closed UI control list, but it does not mean arbitrary C# properties/methods, custom serializers, or every third-party prefab workflow is automatically expressible. Add project-aware type/field/enum discovery during Phase 4 so AI can author supported values from real project data.

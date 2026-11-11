@@ -1,0 +1,91 @@
+{
+  "format": "uiw",
+  "schemaVersion": 1,
+  "version": "1.1.1",
+  "name": "Main Menu - Fixed Spacing",
+  "canvas": {
+    "id": "91d9a5987b334d64a432116ac88080b6",
+    "referenceWidth": 1920,
+    "referenceHeight": 1080
+  },
+  "elements": [
+    {
+      "id": "67b74212a27849f89bc3281b36ef4499",
+      "parentId": "91d9a5987b334d64a432116ac88080b6",
+      "type": "Text",
+      "name": "Title",
+      "text": "UIWeaver",
+      "fontSize": 84,
+      "positionX": 0,
+      "positionY": 260,
+      "width": 800,
+      "height": 100,
+      "color": [1, 1, 1, 1]
+    },
+    {
+      "id": "a1b2c3d4e5f67890123456789abcdef0",
+      "parentId": "91d9a5987b334d64a432116ac88080b6",
+      "type": "Text",
+      "name": "Subtitle",
+      "text": "ENTER THE NEXUS",
+      "fontSize": 24,
+      "positionX": 0,
+      "positionY": 180,
+      "width": 600,
+      "height": 40,
+      "color": [0.45, 0.75, 1.0, 1]
+    },
+    {
+      "id": "c5a147229e7b4efab7bf1126bd98ee24",
+      "parentId": "91d9a5987b334d64a432116ac88080b6",
+      "type": "Button",
+      "name": "PlayButton",
+      "text": "Play Game",
+      "fontSize": 32,
+      "positionX": 0,
+      "positionY": 60,
+      "width": 360,
+      "height": 70,
+      "color": [0.12, 0.58, 0.38, 1]
+    },
+    {
+      "id": "d6b258330f8c5fbc8cf22337ce99ff35",
+      "parentId": "91d9a5987b334d64a432116ac88080b6",
+      "type": "Button",
+      "name": "SettingsButton",
+      "text": "Settings",
+      "fontSize": 32,
+      "positionX": 0,
+      "positionY": -30,
+      "width": 360,
+      "height": 70,
+      "color": [0.2, 0.22, 0.28, 1]
+    },
+    {
+      "id": "e7c369441a9d6gcd9dg33448df00gg46",
+      "parentId": "91d9a5987b334d64a432116ac88080b6",
+      "type": "Button",
+      "name": "CreditsButton",
+      "text": "Credits",
+      "fontSize": 32,
+      "positionX": 0,
+      "positionY": -120,
+      "width": 360,
+      "height": 70,
+      "color": [0.2, 0.22, 0.28, 1]
+    },
+    {
+      "id": "f8d470552b0e7hde0eh44559eg11hh57",
+      "parentId": "91d9a5987b334d64a432116ac88080b6",
+      "type": "Button",
+      "name": "QuitButton",
+      "text": "Quit",
+      "fontSize": 32,
+      "positionX": 0,
+      "positionY": -210,
+      "width": 360,
+      "height": 70,
+      "color": [0.68, 0.2, 0.2, 1]
+    }
+  ]
+}

@@ -1,0 +1,186 @@
+# UIWeaver Change Log
+
+This file is the standalone history for UIWeaver code and AI-authored document changes. UIW JSON files keep their own semantic `version` field, but do not contain change-log arrays.
+
+## 2.2.0 — 2026-11-09 (schema 4 parsing foundation)
+
+- Added a schema 4 JSON value tree that preserves native JSON values for generic serialized component properties, with parse/serialize support and initial structural checks for IDs, hierarchy, sibling ordering, RectTransform sizing, and component property paths.
+- Made the legacy review/build path stop with a clear diagnostic for schema 4, instead of attempting to read the new object model as schema 1–3.
+- Clarified Phase 4's target as the full safely representable Unity-serialized field surface across any compatible compiled component, rather than a fixed UI-component/property allowlist. Arbitrary runtime setters and nonserialized state require explicit adapters and are not implied.
+- Schema 4 migration, complete schema/semantic validation, reference resolution, and scene execution remain in progress.
+
+## 2.1.0 — 2026-11-09 (Phase 4 scope and order clarified)
+
+- Clarified that the current schema 1–3 reviewed-plan builder is only a Phase 4 vertical slice. Multiple/nested Canvases, full RectTransforms/layout, schema 4 parsing/migration, and generic serialized UI property support remain Phase 4 requirements.
+- Split Phase 4 into ordered schema/migration, review-plan, hierarchy/Canvas/layout, generic property/reference, and execution/recovery gates so advanced translator work is not deferred to the AI skill phase.
+- Updated stale roadmap checkpoints to reflect the implemented input-package decoupling and current build slice.
+
+## 2.0.1 — 2026-11-09 (progress window scene namespace fix)
+
+- Imported `UnityEngine.SceneManagement` in the build progress window so its `Scene` field and method parameter resolve. Recorded the compile error and namespace lesson in `ERROR_LOG.md`.
+
+## 2.0.0 — 2026-11-09 (reviewed-plan build execution)
+
+- Connected **Build Selected** to the exact reviewed operation selection. The builder reanalyzes the source and active scene immediately before mutation and asks for another review if the plan changed.
+- Added an incremental temporary progress window with completed-work percentage, current operation, cancellation, success/failure feedback, and one named Undo group. Cancel and operation failure revert the current build; successful builds remain unsaved and undoable.
+- Apply selected UI objects before parenting, then attach configured compiled components before setting serialized fields/references. Parent order in the document no longer controls object lookup during build.
+- Removed automatic Input System backend selection and its compile-time package dependency from the builder. A missing EventSystem is reported as information; UIWeaver leaves input setup to the project owner.
+- This is the initial Phase 4 slice for current schema versions 1–3. Full RectTransform/render modes, multiple canvases, layout/masking features, events, deletion, and specialized prefab workflows remain unimplemented.
+
+## 1.9.4 — 2026-11-09 (review detail layout correction)
+
+- Removed the redundant **Deselect All** button; the mixed-state **Select all changes** toggle handles selecting all, clearing all, and communicating partial selection.
+- Rebuilt the selected-change details as a vertical, content-sized inspector region with wrapped title, summary, target, and dependencies. Removed the HelpBox USS class that had arranged custom detail content horizontally and expanded it into a mostly empty block.
+- Added durable visual review rules and logged the screenshot-confirmed layout failure and its root cause in `AGENTS.md` and `ERROR_LOG.md`.
+
+## 1.9.3 — 2026-11-09 (selection and inspector review UX)
+
+- Moved bulk selection out of the search toolbar into a dedicated **Select all changes** mixed-state toggle and **Deselect All** action. Partial selections show the mixed state; Deselect All enables only when there are selected changes.
+- Made selecting/deselecting operations cascade through their prerequisites and dependent operations, retaining shared dependencies only while another selected operation still needs them. This keeps the review selection coherent without requiring users to chase dependency links.
+- Styled the selected-change explanation as a distinct, compact inspector-style details area below a shorter virtualized changes list.
+- Made the entire group header surface expand or collapse its group (while preserving the independent selection toggle).
+
+## 1.9.2 — 2026-11-09 (group hierarchy and dependency ownership)
+
+- Replaced plus/minus group controls with Unity's native Foldout caret and visually separated group headers from indented child changes.
+- Ordered each element's primary operation before its automatically required-component entries, making the source change easier to spot in the group.
+- Added clickable **Required by** links on dependency details. Following a link expands the owning group, clears filtering if needed, and focuses the operation that caused the dependency to appear.
+
+## 1.9.1 — 2026-11-09 (clearer plan selection and dependencies)
+
+- Added a **Select All** action to the proposed-changes review. Analysis continues to preselect the valid plan; the action lets users deliberately restore that selection after deselecting items.
+- Opened the Proposed Changes section after analysis so the review controls are discoverable at the step where users need them; the list stays virtualized and groups stay collapsed.
+- Made named build groups collapsed by default, with an expander to reveal their individual changes. Group checkboxes still select or clear every change in that group; ungrouped changes remain individually selectable.
+- Added plain-language reasons to dependency details and selection-conflict feedback. Required Unity components identify the component types that require them, and relationships explain what must exist first and why.
+- Kept Build disabled in Phase 3; the window states that Phase 4 will apply only the reviewed selection with Undo.
+
+## 1.9.0 — 2026-11-09 (named build-review groups)
+
+- Added optional `buildGroup` metadata to UIW elements. It groups related object, configured-component, and required-component changes in Editor review only; it does not create or alter generated UI objects. The field is backward-compatible and does not change `schemaVersion`.
+- Replaced global/type-based selection controls with author-named group selection and individual ungrouped component/change selection.
+- Added plain-language operation labels and summaries. Stable IDs and raw operation details are hidden under Technical details.
+- Consolidated the main menu entry at Tools → UI Weaver → Document Builder and added explicit Choose/Analyze and Review states in that window. Removed the legacy whole-document Build menu entry so users cannot bypass review; the old executor is retained but not exposed until Phase 4 replaces it.
+- Updated `Examples/ComplexDashboard.json` with Primary Navigation, Mission Launch, Fleet Readiness, Active Objectives, Footer Actions, and Component Showcase groups; advanced its document content version to `1.4.2`.
+
+## 1.8.0 — 2026-11-09 (Phase 3 review selection)
+
+- Added a collapsed, virtualized document hierarchy; selectable proposed operations; Select All/Select None and select/deselect-by-operation-type controls; selected-operation counts; and dependency-conflict feedback. The read-only context now names the active target scene.
+- Kept this checkpoint read-only. The Build action is visibly deferred until Phase 4, when the reviewed plan will be applied with Undo and progress/cancellation handling.
+- Updated the roadmap to place the build progress window with scene mutation in Phase 4, preserving the Phase 3 exit review before any scene changes are connected.
+
+## 1.7.7 — 2026-11-09 (compact analyzer styling)
+
+- Restored native Unity sizing for the document picker and Analyze action by removing forced heights, widths, and bold styling; shortened the action label to fit the row naturally.
+- Reduced status panel padding and accent border thickness, and muted the semantic status colors while preserving contrast and active-theme awareness.
+
+## 1.7.6 — 2026-11-09 (UI Toolkit GUI context fix)
+
+- Removed `GUI.skin` access from the analyzer's UI Toolkit `CreateGUI` method. The Analyze button now relies on Unity's native themed button styling, with its enlarged size and bold label preserving prominence.
+
+## 1.7.5 — 2026-11-08 (clearer analyzer state)
+
+- Replaced the generic status HelpBox with a prominent state banner: green when no errors are present, red when errors exist, and neutral before analysis. Warning counts remain amber in separate color-coded error/warning/note/change badges.
+- Increased analyzer text sizing and spacing, made **Analyze Document** a larger primary action, and moved the read-only notice to a quiet standalone label instead of a comment-style box.
+
+## 1.7.4 — 2026-11-08 (compact theme-aware analyzer)
+
+- Changed the analyzer report to show a compact status/count summary, collapsed details on demand, virtualized diagnostic and operation lists, and full details only for the selected row. Retained per-error and copy-all actions.
+- Replaced custom-colored report cards with native UI Toolkit toolbar, foldout, list, and HelpBox controls that follow the active Unity Editor theme.
+- Added a durable rule requiring modern, theme-aware Unity Editor UI and on-demand/virtualized detail for large documents.
+
+## 1.7.3 — 2026-11-08 (preflight compile fix)
+
+- Restored the `System.Text` import used by the read-only preflight's bounded unmatched-object summary after Unity reported CS0246 for `StringBuilder`.
+- The changelog SourceAssetDB timestamp warning reflects Unity indexing an older timestamp while the file was being edited; no malformed Markdown/YAML content was indicated.
+
+## 1.7.2 — 2026-11-08 (Unity metadata fix)
+
+- Corrected the three new preflight Editor script metadata files after Unity reported YAML/GUID parse failures. Replaced hand-authored importer blocks with the package's minimal `fileFormatVersion` and GUID format; preserved GUIDs. Unity reimport confirmation is pending.
+
+## 1.7.1 — 2026-11-08 (preflight report window)
+
+- Changed **Tools → UI Weaver → Analyze Selected Document** to open a dedicated UI Toolkit EditorWindow with a document picker, Analyze action, diagnostics cards, and a readable proposed-change list.
+- Added per-error **Copy Error** controls and **Copy All Errors**. Copied diagnostics include document, schema, code, location, and message context.
+- Removed report and exception logging from the analysis command; the analysis result stays in the window. The preflight remains read-only.
+
+## 1.7.0 — 2026-11-08 (Phase 2 preflight checkpoint)
+
+- Added a read-only **Tools → UI Weaver → Analyze Selected Document** command that reports validation diagnostics and an ordered plan for currently supported schema 1–3 documents without changing the active scene.
+- Added scene-ID duplicate detection, Sprite preflight, component binder validation, `RequireComponent` dependency discovery, and explicit reporting of the prototype's current automatic Input System/EventSystem setup.
+- Added bounded report summaries, stable operation identifiers/dependencies, and cached serialized-field type resolution. Scene component discovery traverses only the target scene hierarchy.
+- Documented why unmatched scene objects are not proposed for deletion: existing ID markers do not identify their source document. Schema 4 remains unimplemented.
+- Moved the existing Build window command under the agreed Unity menu path, **Tools → UI Weaver**.
+
+## 1.6.0 — 2026-11-08 (schema review)
+
+- Clarified that schema 4 uses an open GameObject + compiled Component model for built-in, user, and third-party controls, while package-specific prefab/custom-serializer workflows require explicit capability support and must not be claimed implicitly.
+- Made migration behavior explicitly representation-only and behavior-preserving, with diagnostics/blocking for data that cannot be converted safely.
+- Added explicit UnityEvent dynamic/static argument modes to the schema contract and JSON Schema.
+- Marked Phase 1 design review complete; schema 4 remains unimplemented and the current parser still supports versions 1–3.
+
+## 1.5.0 — 2026-11-08 (schema design draft)
+
+- Added a proposed schema 4 format specification, JSON Schema, and responsive menu example covering multiple Canvas-capable object hierarchies, full RectTransforms, generic component IDs/values, asset/object/scene references, package diagnostics, events, and migration rules.
+- Added an internal AI authoring skill draft to evaluate schema clarity. Schema 4 is not implemented; the current parser/build window still supports schema versions 1–3.
+
+## 1.4.1 — 2026-11-06
+
+- Re-encoded the dashboard's shared white Sprite after Unity's importer rejected the original PNG with an IDAT CRC error; advanced the dashboard content revision to `1.4.1`.
+
+## 1.4.0 — 2026-11-06
+
+- Added schema version 3 generic `Node` elements with a `components` list. Any concrete runtime Unity `Component` can now be attached/configured, including third-party UI controls, without adding a UIWeaver type adapter.
+- Retained legacy `scripts` configuration and Text/Button/Image convenience presets for existing documents.
+- Expanded serialized field configuration with 64-bit numeric, integer vector, Rect, Bounds, Quaternion, LayerMask, and indexed array/list support.
+- Added same-element component references and stable-ID references between generated elements; component references are prevalidated and assigned after all components exist.
+- Included array size before indexed field values, and recognized built-in UnityEngine assemblies as runtime-safe while continuing to reject Editor-only components.
+- Migrated the complex dashboard's custom behavior entries from `scripts` to `components` and added a generic Node built from Image, Button, and user script components; its document is schema version 3 and content version `1.4.0`.
+
+## 1.3.0 — 2026-11-06
+
+- Removed the validation rule requiring nonblank text on every Button; image-only and unlabeled controls are valid.
+- Added a Sprite-backed `Image` element type with preflight asset validation before scene mutation.
+- Introduced `schemaVersion: 2` for Sprite-backed Images while continuing to accept existing version 1 documents.
+- Relaxed validation so font size is required only when an element displays text, zero-sized RectTransforms are permitted, and finite HDR color values outside 0–1 are accepted.
+- Replaced the dashboard's button-shaped backgrounds with Images and separated fleet card headings from values to prevent overlap.
+- Reset generated Canvas and element local rotation/scale during Build, so stale transform scaling cannot distort regenerated UI. Kept the existing 1920×1080 Scale With Screen Size CanvasScaler configuration.
+- Updated the dashboard to use a full-reference-resolution backdrop and non-overlapping fleet card labels/values; incremented its content version to `1.3.0`.
+
+## 1.2.1 — 2026-11-06
+
+- Temporarily added optional `hideLabel` support after the dashboard's whitespace-only backdrop label failed validation. This was superseded in 1.3.0 by optional Button text and a dedicated Image element.
+
+## 1.2.0 — 2026-11-06
+
+- Added `Examples/ComplexDashboard.json`, a 30-element nested command dashboard that exercises the supported text, button, color, stable ID, hierarchy, and custom script configuration features.
+- Added a standalone runtime example button behavior configured by JSON. Its launch and settings buttons provide visible click feedback without requiring or loading a scene.
+- Initialized the demo behavior's serialized click option explicitly to keep the Unity compiler warning-free.
+- Removed the scene-loading script configuration from the basic Main Menu example so building that example does not depend on scene configuration. Its content revision is now `1.1.1`.
+- Added example build/run instructions and documented the current schema limits.
+
+## 1.1.0 — 2026-11-06
+
+- Added per-element script references and typed serialized field configuration. The Build tool resolves compiled `MonoBehaviour` types, validates their fields, and attaches/configures them in the Editor.
+- Added `UIWSceneReference` with a drag-and-drop Editor Scene picker, and `UIWLoadSceneButton`. The Main Menu Play button's configured scene is resolved and checked against Build Settings before building.
+- Added a scene-loading button example configured from JSON. The current project only has `SampleScene` enabled, so the example targets that scene; change the JSON scene path to your destination scene when it is added to Build Settings.
+
+## 1.0.2 — 2026-11-06
+
+- Moved document edit history out of JSON and into this file. Preserved the existing UIW document versions.
+- Deferred the proposed Canvas-level ID registry redesign. The existing per-element `UIWElementIdentity` approach remains in place for now.
+
+## 1.0.1 — 2026-11-06
+
+- Fixed the Build window's UI Toolkit and UGUI namespace errors by importing `UnityEditor.UIElements` and aliasing UGUI types.
+
+## 1.0.0 — 2026-11-06
+
+- Added the initial JSON document schema, parsing, serialization, validation, stable IDs, UGUI Build window, and Main Menu example.
+
+## Migrated UI document history
+
+- `Examples/ComplexDashboard.json` — document version `1.4.2`: added optional Editor-only build-review groups for navigation, mission launch, fleet readiness, objectives, footer actions, and component showcase. Generated UI meaning is unchanged.
+- `Examples/ComplexDashboard.json` — document version `1.4.1`: generic component-list showcase using schema version 3 and a valid shared Sprite asset.
+- `Examples/MainMenu.json` — document version `1.1.1`: removed the scene-loading script configuration; basic menu no longer depends on Build Settings.
+- `Examples/MainMenu.json` — document version `1.0.0`: initial title and Play button.
+- `Examples/Ningem.json` — document version `1.1.1`: fixed vertical overlap by adjusting button heights and spacing.

@@ -1,0 +1,786 @@
+{
+  "format": "uiw",
+  "schemaVersion": 3,
+  "version": "1.4.2",
+  "name": "Nebula Command Dashboard",
+  "canvas": {
+    "id": "c1a5f0b8a7d14ae0bca960aec10483d1",
+    "referenceWidth": 1920,
+    "referenceHeight": 1080
+  },
+  "elements": [
+    {
+      "id": "f0000000-0000-4000-8000-000000000001",
+      "parentId": "c1a5f0b8a7d14ae0bca960aec10483d1",
+      "type": "Image",
+      "name": "Backdrop",
+      "fontSize": 1,
+      "positionX": 0,
+      "positionY": 0,
+      "width": 1920,
+      "height": 1080,
+      "color": [
+        0.035,
+        0.055,
+        0.095,
+        1
+      ],
+      "scripts": [],
+      "spritePath": "Assets/AZSoftStudio/UI Furnace Weaver/Examples/Art/UIWWhitePixel.png"
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000002",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "Eyebrow",
+      "text": "N E B U L A   /   COMMAND",
+      "fontSize": 18,
+      "positionX": -600,
+      "positionY": 390,
+      "width": 520,
+      "height": 32,
+      "color": [
+        0.25,
+        0.78,
+        1,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000003",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "HeaderTitle",
+      "text": "STARFALL  //  OPERATIONS",
+      "fontSize": 42,
+      "positionX": -335,
+      "positionY": 340,
+      "width": 1050,
+      "height": 74,
+      "color": [
+        0.94,
+        0.97,
+        1,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000004",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "HeaderStatus",
+      "text": "SECTOR 07     •     FLEET STATUS: NOMINAL",
+      "fontSize": 18,
+      "positionX": -350,
+      "positionY": 285,
+      "width": 1000,
+      "height": 32,
+      "color": [
+        0.55,
+        0.67,
+        0.8,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000005",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "CommanderCard",
+      "text": "COMMANDER",
+      "fontSize": 20,
+      "positionX": 650,
+      "positionY": 365,
+      "width": 300,
+      "height": 78,
+      "color": [
+        0.12,
+        0.19,
+        0.29,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000006",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "NavOverview",
+      "buildGroup": "Primary Navigation",
+      "text": "Overview",
+      "fontSize": 22,
+      "positionX": -640,
+      "positionY": -245,
+      "width": 220,
+      "height": 62,
+      "color": [
+        0.09,
+        0.14,
+        0.22,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000007",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "NavFleet",
+      "buildGroup": "Primary Navigation",
+      "text": "Fleet",
+      "fontSize": 22,
+      "positionX": -640,
+      "positionY": -165,
+      "width": 220,
+      "height": 62,
+      "color": [
+        0.09,
+        0.14,
+        0.22,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000008",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "NavResearch",
+      "buildGroup": "Primary Navigation",
+      "text": "Research",
+      "fontSize": 22,
+      "positionX": -640,
+      "positionY": -85,
+      "width": 220,
+      "height": 62,
+      "color": [
+        0.09,
+        0.14,
+        0.22,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000009",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "NavMissions",
+      "buildGroup": "Primary Navigation",
+      "text": "Missions",
+      "fontSize": 22,
+      "positionX": -640,
+      "positionY": -5,
+      "width": 220,
+      "height": 62,
+      "color": [
+        0.09,
+        0.14,
+        0.22,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000000a",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "NavHangar",
+      "buildGroup": "Primary Navigation",
+      "text": "Hangar",
+      "fontSize": 22,
+      "positionX": -640,
+      "positionY": 75,
+      "width": 220,
+      "height": 62,
+      "color": [
+        0.09,
+        0.14,
+        0.22,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000000b",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "NavCodex",
+      "buildGroup": "Primary Navigation",
+      "text": "Codex",
+      "fontSize": 22,
+      "positionX": -640,
+      "positionY": 155,
+      "width": 220,
+      "height": 62,
+      "color": [
+        0.09,
+        0.14,
+        0.22,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000000c",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "NavSection",
+      "buildGroup": "Primary Navigation",
+      "text": "OPERATIONS",
+      "fontSize": 17,
+      "positionX": -640,
+      "positionY": 240,
+      "width": 220,
+      "height": 32,
+      "color": [
+        0.34,
+        0.72,
+        0.96,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000000d",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "CommandButton",
+      "buildGroup": "Mission Launch",
+      "text": "LAUNCH MISSION",
+      "fontSize": 34,
+      "positionX": -220,
+      "positionY": 155,
+      "width": 620,
+      "height": 160,
+      "color": [
+        0.08,
+        0.42,
+        0.65,
+        1
+      ],
+      "components": [
+        {
+          "className": "AZSoftStudio.UIWeaver.Examples.UIWDemoActionButton",
+          "fields": [
+            {
+              "property": "activatedLabel",
+              "kind": "string",
+              "value": "MISSION QUEUED"
+            },
+            {
+              "property": "activatedColor",
+              "kind": "color",
+              "value": "0.12,0.72,0.55,1"
+            },
+            {
+              "property": "disableAfterClick",
+              "kind": "bool",
+              "value": "true"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000000e",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "MissionName",
+      "buildGroup": "Mission Launch",
+      "text": "THE SHATTERED BELT",
+      "fontSize": 25,
+      "positionX": -220,
+      "positionY": 20,
+      "width": 590,
+      "height": 40,
+      "color": [
+        0.94,
+        0.97,
+        1,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000000f",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "MissionDescription",
+      "buildGroup": "Mission Launch",
+      "text": "Deploy a scout wing to investigate a silent relay.",
+      "fontSize": 18,
+      "positionX": -220,
+      "positionY": -25,
+      "width": 600,
+      "height": 35,
+      "color": [
+        0.61,
+        0.7,
+        0.81,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000010",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "MissionTag",
+      "buildGroup": "Mission Launch",
+      "text": "RECOMMENDED  /  12 MIN",
+      "fontSize": 16,
+      "positionX": -220,
+      "positionY": -87,
+      "width": 350,
+      "height": 48,
+      "color": [
+        0.13,
+        0.22,
+        0.31,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000011",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "FleetHeader",
+      "buildGroup": "Fleet Readiness",
+      "text": "FLEET READINESS",
+      "fontSize": 23,
+      "positionX": 460,
+      "positionY": 170,
+      "width": 420,
+      "height": 42,
+      "color": [
+        0.88,
+        0.94,
+        1,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000012",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Image",
+      "name": "ShipsCard",
+      "buildGroup": "Fleet Readiness",
+      "fontSize": 19,
+      "positionX": 470,
+      "positionY": -80,
+      "width": 390,
+      "height": 78,
+      "color": [
+        0.11,
+        0.2,
+        0.3,
+        1
+      ],
+      "spritePath": "Assets/AZSoftStudio/UI Furnace Weaver/Examples/Art/UIWWhitePixel.png"
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000013",
+      "parentId": "f0000000-0000-4000-8000-000000000012",
+      "type": "Text",
+      "name": "ShipsValue",
+      "buildGroup": "Fleet Readiness",
+      "text": "18 / 24",
+      "fontSize": 19,
+      "positionX": 0,
+      "positionY": -15,
+      "width": 340,
+      "height": 30,
+      "color": [
+        0.45,
+        0.87,
+        1,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000014",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Image",
+      "name": "PilotsCard",
+      "buildGroup": "Fleet Readiness",
+      "fontSize": 19,
+      "positionX": 470,
+      "positionY": -175,
+      "width": 390,
+      "height": 78,
+      "color": [
+        0.11,
+        0.2,
+        0.3,
+        1
+      ],
+      "spritePath": "Assets/AZSoftStudio/UI Furnace Weaver/Examples/Art/UIWWhitePixel.png"
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000015",
+      "parentId": "f0000000-0000-4000-8000-000000000014",
+      "type": "Text",
+      "name": "PilotsValue",
+      "buildGroup": "Fleet Readiness",
+      "text": "92%",
+      "fontSize": 19,
+      "positionX": 0,
+      "positionY": -15,
+      "width": 340,
+      "height": 30,
+      "color": [
+        0.45,
+        0.87,
+        1,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000016",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Image",
+      "name": "SuppliesCard",
+      "buildGroup": "Fleet Readiness",
+      "fontSize": 19,
+      "positionX": 470,
+      "positionY": -270,
+      "width": 390,
+      "height": 78,
+      "color": [
+        0.11,
+        0.2,
+        0.3,
+        1
+      ],
+      "spritePath": "Assets/AZSoftStudio/UI Furnace Weaver/Examples/Art/UIWWhitePixel.png"
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000017",
+      "parentId": "f0000000-0000-4000-8000-000000000016",
+      "type": "Text",
+      "name": "SuppliesValue",
+      "buildGroup": "Fleet Readiness",
+      "text": "76%",
+      "fontSize": 19,
+      "positionX": 0,
+      "positionY": -15,
+      "width": 340,
+      "height": 30,
+      "color": [
+        0.45,
+        0.87,
+        1,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000018",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "ObjectivesHeader",
+      "buildGroup": "Active Objectives",
+      "text": "ACTIVE OBJECTIVES",
+      "fontSize": 22,
+      "positionX": -185,
+      "positionY": -175,
+      "width": 650,
+      "height": 40,
+      "color": [
+        0.88,
+        0.94,
+        1,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000019",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "Objective1",
+      "buildGroup": "Active Objectives",
+      "text": "01   Recover the relay's flight recorder",
+      "fontSize": 18,
+      "positionX": -175,
+      "positionY": -225,
+      "width": 710,
+      "height": 34,
+      "color": [
+        0.65,
+        0.75,
+        0.85,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000001a",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "Objective2",
+      "buildGroup": "Active Objectives",
+      "text": "02   Keep all scout ships above 60% hull",
+      "fontSize": 18,
+      "positionX": -175,
+      "positionY": -267,
+      "width": 710,
+      "height": 34,
+      "color": [
+        0.65,
+        0.75,
+        0.85,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000001b",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "Objective3",
+      "buildGroup": "Active Objectives",
+      "text": "03   Return before the ion storm arrives",
+      "fontSize": 18,
+      "positionX": -175,
+      "positionY": -309,
+      "width": 710,
+      "height": 34,
+      "color": [
+        0.65,
+        0.75,
+        0.85,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000001c",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "OpenMapButton",
+      "buildGroup": "Footer Actions",
+      "text": "STAR MAP",
+      "fontSize": 18,
+      "positionX": -570,
+      "positionY": -360,
+      "width": 220,
+      "height": 64,
+      "color": [
+        0.13,
+        0.22,
+        0.32,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000001d",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "SettingsAction",
+      "buildGroup": "Footer Actions",
+      "text": "SETTINGS",
+      "fontSize": 18,
+      "positionX": -320,
+      "positionY": -360,
+      "width": 220,
+      "height": 64,
+      "color": [
+        0.13,
+        0.22,
+        0.32,
+        1
+      ],
+      "components": [
+        {
+          "className": "AZSoftStudio.UIWeaver.Examples.UIWDemoActionButton",
+          "fields": [
+            {
+              "property": "activatedLabel",
+              "kind": "string",
+              "value": "SETTINGS OPENED"
+            },
+            {
+              "property": "activatedColor",
+              "kind": "color",
+              "value": "0.55,0.36,0.78,1"
+            },
+            {
+              "property": "disableAfterClick",
+              "kind": "bool",
+              "value": "false"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000001e",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Text",
+      "name": "Footer",
+      "text": "UIWEAVER DEMO     •     BUILD FROM JSON     •     SYSTEMS ONLINE",
+      "fontSize": 15,
+      "positionX": 430,
+      "positionY": -470,
+      "width": 760,
+      "height": 30,
+      "color": [
+        0.38,
+        0.52,
+        0.67,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-00000000001f",
+      "parentId": "f0000000-0000-4000-8000-000000000012",
+      "type": "Text",
+      "name": "ShipsLabel",
+      "buildGroup": "Fleet Readiness",
+      "text": "SHIPS",
+      "fontSize": 14,
+      "positionX": 0,
+      "positionY": 16,
+      "width": 340,
+      "height": 22,
+      "color": [
+        0.5,
+        0.7,
+        0.88,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000020",
+      "parentId": "f0000000-0000-4000-8000-000000000014",
+      "type": "Text",
+      "name": "PilotsLabel",
+      "buildGroup": "Fleet Readiness",
+      "text": "PILOTS",
+      "fontSize": 14,
+      "positionX": 0,
+      "positionY": 16,
+      "width": 340,
+      "height": 22,
+      "color": [
+        0.5,
+        0.7,
+        0.88,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000021",
+      "parentId": "f0000000-0000-4000-8000-000000000016",
+      "type": "Text",
+      "name": "SuppliesLabel",
+      "buildGroup": "Fleet Readiness",
+      "text": "SUPPLIES",
+      "fontSize": 14,
+      "positionX": 0,
+      "positionY": 16,
+      "width": 340,
+      "height": 22,
+      "color": [
+        0.5,
+        0.7,
+        0.88,
+        1
+      ],
+      "scripts": []
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000034",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Node",
+      "name": "GenericNodeAction",
+      "buildGroup": "Component Showcase",
+      "text": "",
+      "fontSize": 20,
+      "positionX": 240,
+      "positionY": -380,
+      "width": 330,
+      "height": 64,
+      "color": [1, 1, 1, 1],
+      "components": [
+        {
+          "className": "UnityEngine.UI.Image",
+          "fields": [
+            { "property": "m_Sprite", "kind": "asset", "value": "Assets/AZSoftStudio/UI Furnace Weaver/Examples/Art/UIWWhitePixel.png" },
+            { "property": "m_Color", "kind": "color", "value": "0.16,0.34,0.48,1" },
+            { "property": "m_RaycastTarget", "kind": "bool", "value": "true" }
+          ]
+        },
+        {
+          "className": "UnityEngine.UI.Button",
+          "fields": [
+            { "property": "m_TargetGraphic", "kind": "component", "value": "UnityEngine.UI.Image" },
+            { "property": "m_Interactable", "kind": "bool", "value": "true" }
+          ]
+        },
+        {
+          "className": "AZSoftStudio.UIWeaver.Examples.UIWDemoActionButton",
+          "fields": [
+            { "property": "activatedLabel", "kind": "string", "value": "NODE ACTIVATED" },
+            { "property": "activatedColor", "kind": "color", "value": "0.12,0.72,0.55,1" },
+            { "property": "disableAfterClick", "kind": "bool", "value": "false" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000035",
+      "parentId": "f0000000-0000-4000-8000-000000000034",
+      "type": "Text",
+      "name": "GenericNodeActionLabel",
+      "buildGroup": "Component Showcase",
+      "text": "GENERIC UI NODE  /  CLICK ME",
+      "fontSize": 18,
+      "positionX": 0,
+      "positionY": 0,
+      "width": 300,
+      "height": 50,
+      "color": [1, 1, 1, 1]
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000036",
+      "parentId": "f0000000-0000-4000-8000-000000000001",
+      "type": "Button",
+      "name": "IconOnlyButton",
+      "text": "",
+      "fontSize": 0,
+      "positionX": 850,
+      "positionY": 365,
+      "width": 64,
+      "height": 64,
+      "color": [0.62, 0.28, 0.16, 1]
+    },
+    {
+      "id": "f0000000-0000-4000-8000-000000000037",
+      "parentId": "f0000000-0000-4000-8000-000000000036",
+      "type": "Text",
+      "name": "IconOnlyButtonGlyph",
+      "text": "!",
+      "fontSize": 32,
+      "positionX": 0,
+      "positionY": 0,
+      "width": 48,
+      "height": 48,
+      "color": [1, 1, 1, 1]
+    }
+  ]
+}
+

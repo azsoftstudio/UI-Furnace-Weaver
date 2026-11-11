@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:uiweaver:schema:v4",
+  "title": "UIWeaver Document Schema 4 (Draft)",
+  "description": "Draft format contract. The current UIWeaver builder supports schema versions 1-3 only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "schemaVersion", "version", "name", "objects"],
+  "properties": {
+    "format": { "const": "uiw" },
+    "schemaVersion": { "const": 4 },
+    "version": { "$ref": "#/$defs/contentVersion" },
+    "name": { "type": "string", "minLength": 1 },
+    "requirements": { "type": "array", "items": { "$ref": "#/$defs/requirement" } },
+    "sceneReferences": { "type": "array", "items": { "$ref": "#/$defs/sceneReference" } },
+    "objects": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/object" } },
+    "events": { "type": "array", "items": { "$ref": "#/$defs/event" } }
+  },
+  "$defs": {
+    "contentVersion": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
+    },
+    "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "finiteNumber": { "type": "number" },
+    "vec2": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y"],
+      "properties": { "x": { "$ref": "#/$defs/finiteNumber" }, "y": { "$ref": "#/$defs/finiteNumber" } }
+    },
+    "vec3": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y", "z"],
+      "properties": { "x": { "$ref": "#/$defs/finiteNumber" }, "y": { "$ref": "#/$defs/finiteNumber" }, "z": { "$ref": "#/$defs/finiteNumber" } }
+    },
+    "normalizedVec2": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y"],
+      "properties": { "x": { "type": "number", "minimum": 0, "maximum": 1 }, "y": { "type": "number", "minimum": 0, "maximum": 1 } }
+    },
+    "positiveVec2": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y"],
+      "properties": { "x": { "type": "number", "exclusiveMinimum": 0 }, "y": { "type": "number", "exclusiveMinimum": 0 } }
+    },
+    "rectTransform": {
+      "type": "object", "additionalProperties": false,
+      "required": ["anchorMin", "anchorMax", "pivot", "sizeMode", "anchoredPosition3D", "localRotationEuler", "localScale"],
+      "properties": {
+        "anchorMin": { "$ref": "#/$defs/normalizedVec2" },
+        "anchorMax": { "$ref": "#/$defs/normalizedVec2" },
+        "pivot": { "$ref": "#/$defs/normalizedVec2" },
+        "sizeMode": { "enum": ["sizeDelta", "offsets"] },
+        "sizeDelta": { "$ref": "#/$defs/vec2" },
+        "offsetMin": { "$ref": "#/$defs/vec2" },
+        "offsetMax": { "$ref": "#/$defs/vec2" },
+        "anchoredPosition3D": { "$ref": "#/$defs/vec3" },
+        "localRotationEuler": { "$ref": "#/$defs/vec3" },
+        "localScale": { "$ref": "#/$defs/vec3" }
+      },
+      "oneOf": [
+        { "properties": { "sizeMode": { "const": "sizeDelta" } }, "required": ["sizeDelta"], "not": { "anyOf": [{ "required": ["offsetMin"] }, { "required": ["offsetMax"] }] } },
+        { "properties": { "sizeMode": { "const": "offsets" } }, "required": ["offsetMin", "offsetMax"], "not": { "required": ["sizeDelta"] } }
+      ]
+    },
+    "canvas": {
+      "type": "object", "additionalProperties": false,
+      "required": ["renderMode", "scaler", "raycaster"],
+      "properties": {
+        "renderMode": { "enum": ["screenSpaceOverlay", "screenSpaceCamera", "worldSpace"] },
+        "pixelPerfect": { "type": "boolean", "default": false },
+        "worldCamera": { "$ref": "#/$defs/valueReference" },
+        "planeDistance": { "$ref": "#/$defs/finiteNumber" },
+        "targetDisplay": { "type": "integer", "minimum": 0 },
+        "sorting": {
+          "type": "object", "additionalProperties": false,
+          "properties": { "layerName": { "type": "string" }, "order": { "type": "integer" }, "overrideSorting": { "type": "boolean" } }
+        },
+        "scaler": { "$ref": "#/$defs/scaler" },
+        "raycaster": {
+          "type": "object", "additionalProperties": false, "required": ["enabled"],
+          "properties": { "enabled": { "type": "boolean" }, "ignoreReversedGraphics": { "type": "boolean" }, "blockingObjects": { "enum": ["none", "twoD", "threeD", "all"] } }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "renderMode": { "const": "screenSpaceCamera" } }, "required": ["renderMode"] },
+          "then": { "required": ["worldCamera"] }
+        },
+        {
+          "if": {
+            "properties": {
+              "renderMode": { "const": "worldSpace" },
+              "raycaster": { "properties": { "enabled": { "const": true } }, "required": ["enabled"] }
+            },
+            "required": ["renderMode", "raycaster"]
+          },
+          "then": { "required": ["worldCamera"] }
+        }
+      ]
+    },
+    "scaler": {
+      "type": "object", "additionalProperties": false, "required": ["mode"],
+      "properties": {
+        "mode": { "enum": ["constantPixelSize", "scaleWithScreenSize", "constantPhysicalSize"] },
+        "scaleFactor": { "$ref": "#/$defs/finiteNumber" },
+        "referenceResolution": { "$ref": "#/$defs/positiveVec2" },
+        "screenMatchMode": { "enum": ["matchWidthOrHeight", "expand", "shrink"] },
+        "matchWidthOrHeight": { "type": "number", "minimum": 0, "maximum": 1 },
+        "referencePixelsPerUnit": { "type": "number", "exclusiveMinimum": 0 },
+        "physicalUnit": { "enum": ["millimeters", "centimeters", "inches", "points", "picas"] },
+        "fallbackScreenDpi": { "type": "number", "exclusiveMinimum": 0 },
+        "defaultSpriteDpi": { "type": "number", "exclusiveMinimum": 0 },
+        "dynamicPixelsPerUnit": { "type": "number", "exclusiveMinimum": 0 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "scaleWithScreenSize" } }, "required": ["mode"] },
+          "then": { "required": ["referenceResolution", "screenMatchMode", "matchWidthOrHeight"] }
+        },
+        {
+          "if": { "properties": { "mode": { "const": "constantPhysicalSize" } }, "required": ["mode"] },
+          "then": { "required": ["physicalUnit", "fallbackScreenDpi", "defaultSpriteDpi"] }
+        }
+      ]
+    },
+    "object": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "parentId", "siblingIndex", "name", "active", "rectTransform", "components"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "parentId": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }] },
+        "siblingIndex": { "type": "integer", "minimum": 0 },
+        "name": { "type": "string", "minLength": 1 },
+        "buildGroup": { "type": "string", "maxLength": 128, "description": "Optional Editor build-review group shared by related objects. This metadata does not create a Unity object or change the generated UI." },
+        "active": { "type": "boolean" },
+        "rectTransform": { "$ref": "#/$defs/rectTransform" },
+        "canvas": { "$ref": "#/$defs/canvas" },
+        "components": { "type": "array", "items": { "$ref": "#/$defs/component" } }
+      }
+    },
+    "component": {
+      "type": "object", "additionalProperties": false, "required": ["id", "type", "properties"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "type": "string", "minLength": 1 },
+        "assembly": { "type": "string", "minLength": 1 },
+        "properties": { "type": "array", "items": { "$ref": "#/$defs/property" } }
+      }
+    },
+    "property": {
+      "type": "object", "additionalProperties": false, "required": ["path", "value"],
+      "properties": { "path": { "type": "string", "minLength": 1 }, "value": { "$ref": "#/$defs/jsonValue" } }
+    },
+    "jsonValue": {
+      "oneOf": [
+        { "$ref": "#/$defs/valueReference" },
+        { "type": "null" }, { "type": "boolean" }, { "type": "number" }, { "type": "string" },
+        { "type": "array", "items": { "$ref": "#/$defs/jsonValue" } },
+        {
+          "type": "object",
+          "not": { "anyOf": [
+            { "required": ["$asset"] }, { "required": ["$object"] }, { "required": ["$component"] },
+            { "required": ["$sceneReference"] }, { "required": ["$builtinAsset"] }, { "required": ["$enum"] }
+          ] },
+          "additionalProperties": { "$ref": "#/$defs/jsonValue" }
+        }
+      ]
+    },
+    "valueReference": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["$asset"],
+          "properties": { "$asset": {
+            "type": "object", "additionalProperties": false, "required": ["guid", "fileId", "type"],
+            "properties": {
+              "guid": { "type": "string", "pattern": "^[0-9a-fA-F]{32}$" },
+              "fileId": { "type": "string", "minLength": 1 }, "type": { "type": "string", "minLength": 1 }
+            }
+          } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["$builtinAsset"],
+          "properties": { "$builtinAsset": { "type": "object", "additionalProperties": false, "required": ["resourcePath", "type"], "properties": { "resourcePath": { "type": "string", "minLength": 1 }, "type": { "type": "string", "minLength": 1 } } } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["$object"],
+          "properties": { "$object": { "type": "object", "additionalProperties": false, "required": ["objectId"], "properties": { "objectId": { "$ref": "#/$defs/id" } } } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["$component"],
+          "properties": { "$component": { "type": "object", "additionalProperties": false, "required": ["componentId"], "properties": { "componentId": { "$ref": "#/$defs/id" } } } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["$sceneReference"],
+          "properties": { "$sceneReference": { "type": "string", "minLength": 1 } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["$enum"],
+          "properties": { "$enum": { "type": "string", "minLength": 1 } }
+        }
+      ]
+    },
+    "requirement": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "id", "reason"],
+      "properties": {
+        "kind": { "enum": ["package", "assembly"] },
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string" },
+        "reason": { "type": "string" }
+      }
+    },
+    "sceneReference": {
+      "type": "object", "additionalProperties": false, "required": ["id", "expectedType", "description"],
+      "properties": { "id": { "$ref": "#/$defs/id" }, "expectedType": { "type": "string" }, "description": { "type": "string" }, "required": { "type": "boolean", "default": true } }
+    },
+    "event": {
+      "type": "object", "additionalProperties": false, "required": ["id", "source", "target", "mode", "callState"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "source": {
+          "type": "object", "additionalProperties": false, "required": ["objectId", "componentId", "eventPath"],
+          "properties": { "objectId": { "$ref": "#/$defs/id" }, "componentId": { "$ref": "#/$defs/id" }, "eventPath": { "type": "string" } }
+        },
+        "target": {
+          "type": "object", "additionalProperties": false, "required": ["method"],
+          "properties": {
+            "objectId": { "$ref": "#/$defs/id" }, "componentId": { "$ref": "#/$defs/id" }, "sceneReference": { "$ref": "#/$defs/id" },
+            "component": { "type": "string" }, "method": { "type": "string" }
+          },
+          "oneOf": [
+            { "required": ["objectId", "componentId"], "not": { "anyOf": [{ "required": ["sceneReference"] }, { "required": ["component"] }] } },
+            { "required": ["sceneReference", "component"], "not": { "anyOf": [{ "required": ["objectId"] }, { "required": ["componentId"] }] } }
+          ]
+        },
+        "mode": { "enum": ["dynamic", "void", "object", "int", "float", "string", "bool"] },
+        "argument": { "$ref": "#/$defs/jsonValue" },
+        "callState": { "enum": ["runtimeOnly", "editorAndRuntime", "off"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "enum": ["object", "int", "float", "string", "bool"] } }, "required": ["mode"] },
+          "then": { "required": ["argument"] }
+        },
+        {
+          "if": { "properties": { "mode": { "enum": ["dynamic", "void"] } }, "required": ["mode"] },
+          "then": { "not": { "required": ["argument"] } }
+        }
+      ]
+    }
+  }
+}
