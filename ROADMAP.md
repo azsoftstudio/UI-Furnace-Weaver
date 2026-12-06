@@ -206,6 +206,22 @@ Each phase has a clear deliverable and exit review. Stop after the phase and rep
 
 **Implementation checkpoint (2026-11-09):** The main entry is **Tools → UI Weaver → Document Builder**; Choose/Analyze and Review share one window, and the legacy whole-document Build menu path is hidden so it cannot bypass selection. The window has a collapsed, virtualized hierarchy/groups, individually selectable changes, dependency feedback, plain-language summaries, and technical IDs under an opt-in foldout. The first reviewed-plan executor was subsequently added as the initial Phase 4 slice below. Later UX redesign remains open; Unity visual/interaction review is user-run.
 
+### Phase 3 follow-up — Unified hierarchy and change review
+
+**Recommendation:** Do this as the next bounded Editor UX slice before continuing the larger schema 4 translator work. It improves the core review workflow without changing the UIW file format or scene-build semantics. It is smaller than the translator work, but it is not just moving two foldouts: selection, dependencies, and details must stay connected to the correct GameObjects.
+
+**Design:** Replace the separate **Scene changes** and **UI hierarchy** sections with one primary **UI structure** tree. Show GameObjects in actual parent/child order, with Unity-style icons and disclosure controls. Put each object's planned add/update state and its component changes beneath that object, so the user can see where every scene change will land. Selecting an object row selects all of its planned operations; its checkbox reports checked/partial/unchecked state. Component/action rows remain individually selectable. A selected row opens the existing Inspector-style detail area with the target, before/after values, configured properties, and related dependencies.
+
+- Keep `buildGroup` usable for cross-hierarchy selection through a separate compact group selector/filter. Do not insert duplicate virtual group nodes into the actual hierarchy or move objects away from their real parents.
+- Keep the mixed-state Select All control separate from search. Dependency selection stays automatic only through the existing explicit, visible selection rules; the tree must show which related operations changed selection.
+- Show concise change badges/summaries in the tree; keep raw IDs and technical data collapsed. Keep issue details conditional on there being issues, the tree virtualized, scrolling bounded, and Build visible in the fixed footer.
+- Keep the initial slice read-only until Build is clicked and preserve current revalidation, Undo, cancellation, and selection behavior. Do not alter schema parsing, operation meaning, document tables, or build execution while restructuring the view.
+- A temporary rendered UI **Preview** is a separate follow-up after the unified review tree works. The preview must use the same analyzed document/plan and must not mutate the active Scene; do not mix preview generation into this layout-only slice.
+
+**Acceptance:** A user can follow a proposed change from the hierarchy object to its component/property details without hunting between sections; parent/child relationships remain clear; group selection works across different parents; partial selection is visible on ancestors; dependency reasons and links stay understandable; and the window remains usable with large documents and narrow/short layouts. Unity Editor visual and interaction checks are user-run.
+
+**Status:** Planned; not implemented. This is the recommended next UX task, after which resume Phase 4 schema 4 implementation.
+
 ### Phase 4 — Reliable native uGUI translator
 
 **Deliverable:** Apply a reviewed selection to the scene deterministically and undoably.
