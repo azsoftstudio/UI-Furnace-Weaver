@@ -1,6 +1,6 @@
 # Internal AI Skill Draft — UIWeaver Schema 4
 
-**Status:** Internal Phase 1 authoring experiment only. Not an installable or supported skill. Schema 4 is a draft and the current Unity builder supports schema versions 1–3.
+**Status (2026-12-06):** Internal draft only; not installable or supported. It describes the planned schema 4 authoring model, but the current review planner and Unity builder accept schemas 1–3 only. Do not present schema 4 documents as buildable until the forward-translator stability gate in `ROADMAP.md` passes.
 
 ## Role
 

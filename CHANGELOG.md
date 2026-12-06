@@ -2,6 +2,56 @@
 
 This file is the standalone history for UIWeaver code and AI-authored document changes. UIW JSON files keep their own semantic `version` field, but do not contain change-log arrays.
 
+## 2.5.3 — 2026-12-06 (hierarchy icon compile fix)
+
+- Removed an unnecessary `ScaleMode` assignment from the hierarchy icon. Unity reported the explicitly qualified enum namespace was unavailable; the fixed-size square icon uses the Image control's default scaling.
+- Recorded the root cause and prevention rule in `ERROR_LOG.md`. Unity recompilation still needs confirmation in the Editor.
+
+## 2.5.2 — 2026-12-06 (Unity-style hierarchy preview)
+
+- Replaced the flat, text-indented hierarchy preview with a virtualized UI Toolkit `TreeView`, so nested objects have Unity-style indentation and working expand/collapse arrows.
+- Added Unity's built-in GameObject icon to each row and simplified labels to the generated GameObject names, including the builder's `UIW_Canvas` root name.
+- Recorded the hierarchy-preview visual rule in `AGENTS.md`. Unity Editor compilation and visual review still need to be performed by a person.
+
+## 2.5.1 — 2026-12-05 (document picker and change details polish)
+
+- Added a clear dropdown caret to the UIWeaver document selector and constrained the selected filename to a single ellipsized line, keeping the control compact and recognizable.
+- Restyled selected change details as a subtle, fully outlined card aligned to the review content, with balanced internal spacing instead of a left-indented stripe.
+- The Unity Editor rendering still needs the user’s manual review at normal and narrow window sizes.
+
+## 2.5.0 — 2026-12-04 (filtered UIW document picker)
+
+- Replaced the generic `TextAsset` picker with a searchable Unity popup that lists only imported `.json` assets carrying the `format: "uiw"` marker.
+- Included the asset path under each filename so same-named documents can be distinguished. Kept malformed UIW JSON candidates selectable so analysis can still report their errors.
+- Unity Editor compilation and picker interaction still need manual review.
+
+## 2.4.2 — 2026-12-04 (change review hierarchy and compact Inspector)
+
+- Renamed the first action to **Proceed to Review**, with **Re-analyze** after a report exists, and disabled it until a document is selected.
+- Removed the group-instructions sentence; the review list now relies on its visible group rows and selection controls.
+- Disabled horizontal scrolling in review/property lists, constrained rows to the viewport, and tightened Inspector spacing. The selected change now reads as an action/summary followed by GameObject, Rect Transform, UI component settings, custom component properties, and related changes.
+- Unity Editor rendering still needs manual review at normal and narrow window sizes.
+
+## 2.4.1 — 2026-12-04 (review window overflow fix)
+
+- Put the review content in a bounded vertical scroll area so expanded sections and long change details stay reachable within the Editor window.
+- Kept the Build action and its guidance in a fixed footer, and allowed detail rows and related-change links to shrink to the available width.
+- Unity Editor rendering still needs manual review at normal and narrow window sizes.
+
+## 2.4.0 — 2026-12-04 (inspector-style change details)
+
+- Rebuilt selected-change details as separate Inspector sections and labeled rows for action, target GameObject, UI type, planned layout, appearance, text/button/image settings, and custom component properties.
+- Read custom component property names and configured values from the selected element's JSON, with readable labels and a virtualized property list.
+- Presented required changes and dependent operations as separate linked entries with their reasons; kept raw IDs and source summaries collapsed under Technical details.
+- Unity compilation and the rendered Inspector layout still need manual Editor review.
+
+## 2.3.0 — 2026-12-04 (first-run review workflow clarity)
+
+- Reframed the Editor window around choosing a UI document, analyzing the active scene, reviewing changes, and building only selected changes.
+- Reordered the main sections so scene changes are primary, the UI hierarchy is secondary, and technical diagnostic codes/IDs are revealed on demand.
+- Rewrote selection, issue, dependency, Undo, and unsaved-scene messages in customer-facing Unity language. Added durable first-run UX rules and recorded the lesson in `ERROR_LOG.md`.
+- Unity Editor compilation and rendered appearance have not yet been manually verified.
+
 ## 2.2.0 — 2026-11-09 (schema 4 parsing foundation)
 
 - Added a schema 4 JSON value tree that preserves native JSON values for generic serialized component properties, with parse/serialize support and initial structural checks for IDs, hierarchy, sibling ordering, RectTransform sizing, and component property paths.

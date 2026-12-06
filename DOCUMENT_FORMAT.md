@@ -1,6 +1,6 @@
 # UIW Document Format — Schema 4 Draft
 
-**Status:** Phase 4A implementation in progress. The runtime now parses, preserves, serializes, and structurally validates the schema 4 JSON tree. Schema 4 is not yet migrated from schemas 1–3 and is intentionally not accepted by the current scene builder. `UIW.schema.json` remains the stricter full structural contract; runtime semantic validation and Editor reference validation are still being completed.
+**Status (2026-12-06):** Schema 4 has a runtime JSON value tree with parse, preserve, serialize, and initial structural-validation support. Migration from schemas 1–3, complete schema/semantic and Editor reference validation, review-plan integration, and Scene building are not complete. The current review planner and builder accept schemas 1–3 only. `UIW.schema.json` describes the intended schema contract; it is not proof that every rule is implemented at runtime.
 
 **Current-schema additive field:** The implemented schema 1–3 reader also accepts optional `buildGroup` on an element. This backward-compatible Editor-review label groups related selectable changes and does not affect the generated UI. It is documented here for the authoring contract but does not make the rest of this schema 4 draft supported.
 
@@ -20,7 +20,7 @@
 ## Version fields
 
 - `format` is the literal discriminator `uiw`.
-- `schemaVersion` identifies the document structure. This draft proposes integer `4`; it does **not** mean the current builder supports 4.
+- `schemaVersion` identifies the document structure. Schema 4 is the planned canonical model; the current builder does **not** support building it yet.
 - `version` is the document author's content revision in `MAJOR.MINOR.PATCH`. A format migration that preserves interface meaning may leave this content version unchanged. Content changes use the normal content revision policy.
 - The standalone package `CHANGELOG.md` records shipped document/example changes. It is not embedded in a UIW document.
 

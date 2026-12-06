@@ -1,5 +1,15 @@
 # UIWeaver Technical Decisions
 
+## 2026-12-06 — Stabilize the forward translator before reverse editing
+
+**Planning direction:** Make AI-authored UIW → native uGUI the next foundation milestone. The canonical document should express an ordinary Unity object/component hierarchy, full supported RectTransform and Canvas/scaler settings, serialized component values, references, and events. Do not restrict authors to a UIWeaver-owned list of controls; optional presets are shortcuts over the generic model.
+
+**Practical meaning of flexibility:** Support compatible compiled runtime Components and the values exposed by Unity's serialized data model through typed document values/adapters. JSON does not compile scripts or call arbitrary C# methods. Package-specific prefabs, custom serializers, or editor setup workflows need an explicit adapter/capability, otherwise analysis must identify the unsupported part before scene mutation.
+
+**Workflow boundary:** Analysis/preview stay read-only. The user reviews and selects the proposed operations, then explicitly builds with validation, dependency ordering, Undo, cancellation, and recovery. The tool must not silently discard unsupported requested settings or change project/package/input settings.
+
+**Sequence:** Complete and stabilize the forward translator first. Defer UI-to-UIW export, round-trip identity mapping, and scoped AI patches until the forward stability gate in `ROADMAP.md` passes. This is a roadmap priority, not a claim that schema 4 or its advanced Canvas/property workflows are already implemented.
+
 ## 2026-11-09 — Phase 3 review stays read-only until Phase 4
 
 **Selection note:** The initial operation-level Select All/Select None prototype described below was superseded by the next decision, which uses document-named groups and individual ungrouped components.
@@ -42,7 +52,7 @@
 
 **Decision:** The first translator target is native uGUI. Input System is not a required UIWeaver package dependency. UIWeaver will support input through compiled project/Unity components and serialized configuration, report detectable setup or missing-dependency problems in an organized way, and leave package installation, backend selection, and project-wide settings to the user. UIWeaver does not implement a replacement input system.
 
-**Trade-off:** Package-agnostic integration keeps UIWeaver usable in varied projects, but diagnostics can only identify a missing package when project/catalog/document metadata connects the unresolved type or assembly to that dependency. Otherwise it must report the missing type and state that its origin is unknown. The current builder directly references `InputSystemUIInputModule`, so this accepted product direction requires removing or isolating that compile-time dependency in a later implementation phase.
+**Trade-off:** Package-agnostic integration keeps UIWeaver usable in varied projects, but diagnostics can only identify a missing package when project/catalog/document metadata connects the unresolved type or assembly to that dependency. Otherwise it must report the missing type and state that its origin is unknown. At the time of this decision, the prototype still referenced `InputSystemUIInputModule`; the Phase 4 implementation later removed that compile-time dependency.
 
 **Phase 0 result:** Host/source inventory and representative forward-translator acceptance scope are recorded in `ROADMAP.md`. Reverse export and identity strategy remain deferred for stakeholder review. No Unity visual/interactive checks were run.
 

@@ -1,5 +1,53 @@
 # UIWeaver Error Log
 
+## 2026-12-06 — Hierarchy icon scaling enum blocked compilation
+
+- **Failure:** Unity reported that `UnityEngine.UIElements.ScaleMode` does not exist at the hierarchy icon setup line.
+- **Root cause:** I added an unnecessary explicit scale-mode assignment for a square 16×16 GameObject icon and relied on an incorrect namespace qualification. This created a compile dependency the icon did not need.
+- **Correction:** Removed the scale-mode override; the icon is square and can use the Image control's default scaling behavior.
+- **Verification:** Source-level correction only. Unity recompilation must be confirmed by the user in the Editor.
+- **Prevention:** Do not add optional style/API assignments for fixed-size square icons. When an API setting is required, confirm the exact type in the target Editor's assembly instead of inferring its namespace from a similarly named API.
+
+## 2026-12-04 — Document selection showed unrelated text assets
+
+- **Failure:** The document field used `ObjectField<TextAsset>`, so Unity's object picker offered every imported text asset, including unrelated `.txt` and JSON files.
+- **Root cause:** The field filtered by Unity object type only; it had no extension or UIW format filter.
+- **Correction:** Replaced it with a searchable UI Toolkit popup backed by `AssetDatabase`, filtered to `.json` TextAssets carrying the UIW `format` marker. The list shows the asset path and still includes malformed UIW documents for preflight diagnostics.
+- **Verification:** Source-level review only. Unity compilation, popup behavior, and the displayed asset list still need manual Editor review.
+- **Prevention:** Use a format-aware selector for document assets. Keep candidate filtering lightweight and preserve invalid documents when the user's goal is to receive diagnostics.
+
+## 2026-12-04 — Change review wording and Inspector layout needed another pass
+
+- **Failure:** The initial action still said “Analyze UI,” the review list repeated obvious instructions, property details could show horizontal scrolling, and the Inspector used more spacing than needed to show the change hierarchy.
+- **Root cause:** The workflow label described an internal step instead of the user's next action; long property rows were not explicitly constrained, and the selected-change view used a generic “Change” section plus duplicate action/summary rows.
+- **Correction:** Changed the first action to “Proceed to Review” (and “Re-analyze” after analysis), removed the group instruction text, turned off horizontal scrolling for the review/property lists, and organized details under GameObject, Rect Transform, component settings, properties, and related changes.
+- **Verification:** Source-level review only. Unity compilation and actual Editor layout still require the user to inspect the window at normal and narrow sizes.
+- **Prevention:** Use labels that say what happens next, use familiar Unity object/component terms, let text wrap in Inspector-style rows, and keep only necessary guidance adjacent to the decision.
+
+## 2026-12-04 — Expanded change details overflowed the Editor window
+
+- **Failure:** The Inspector-style detail region could grow beyond the visible window and push other review categories out of view; long values could also resist shrinking to the available width.
+- **Root cause:** The window had no shared scroll region for expandable review content, while the detail container was explicitly non-shrinking and row content had no minimum-width constraints.
+- **Correction:** Added a bounded vertical scroll area for workflow/review content, kept Build actions in a fixed footer, and allowed detail and related-change rows to fit the available width.
+- **Verification:** Source layout was inspected. Unity compilation and visual behavior at different window sizes have not yet been checked in the Editor.
+- **Prevention:** Keep document-controlled or expandable UI inside a bounded scroll region. Review Editor windows at narrow and short dimensions and set flex children to `minWidth = 0` where they need to shrink.
+
+## 2026-12-04 — First-run review workflow was hard to understand
+
+- **Failure:** Returning to the tool as a new customer, the user could not tell what “Diagnostics,” “Document Hierarchy,” “Proposed Changes,” generic Step 1/2 instructions, and the technical detail area meant or which action to take next.
+- **Root cause:** The window gave several equally prominent internal views before establishing the user's task. It exposed analysis jargon and technical identifiers before showing a simple scene-change review.
+- **Correction:** Reordered the flow around choosing a UI document, analyzing, reviewing the changes to apply to the scene, and building the selected changes. Renamed the main sections in Unity terms, made hierarchy secondary, and moved issue codes/paths behind on-demand details.
+- **Prevention:** Review the window as a first-time Unity customer. The first screen must say what asset to choose and what Analyze does; after analysis, the change list is primary and every selection/dependency has a plain-language explanation. Ask the user to inspect the actual Unity window after source changes; do not claim the visual redesign is verified from code alone.
+- **Verification:** Source edits are complete. Unity compilation, rendered layout, wrapping, foldout states, and selection behavior still need manual Editor review.
+
+## 2026-12-04 — Change detail read as a generic text blob
+
+- **Failure:** The selected-change area combined a generic summary, target, dependency names, and raw technical details into one undifferentiated text region. It did not show the actual planned layout or configured property values as an Inspector would.
+- **Root cause:** The view rendered the analyzer's summary strings directly instead of presenting the structured document fields that the analyzer had already validated.
+- **Correction:** Reorganized the detail view into Change, Object, Layout, Appearance, component-specific settings, Properties, Required changes, and Used by sections. Custom component property paths and configured values are read from the selected element's JSON configuration and shown in a virtualized list. IDs/raw source remain collapsed.
+- **Prevention:** Design selected-change detail as labeled Inspector rows, use familiar Unity terms, and keep technical identifiers out of the explanation. Confirm the rendered panel in Unity at normal and narrow window sizes before calling the UX verified.
+- **Verification:** Source-level review only. Unity compilation, layout, property-value display, linked dependency navigation, and narrow-window wrapping still require manual Editor review.
+
 ## 2026-11-06 — Editor Build window namespace compile errors
 
 - **Failure:** Unity reported CS0104 for `Button` (ambiguous between UGUI and UI Toolkit) and CS0246 for `ObjectField` (type not found) in `Editor/UIWBuildWindow.cs`.
