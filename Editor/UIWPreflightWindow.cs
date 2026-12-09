@@ -15,11 +15,21 @@ namespace AZSoftStudio.UIWeaver.Editor
         private sealed class UIWHierarchyEntry
         {
             public string Id;
+            public string ParentId;
             public int TreeId;
             public string DisplayName;
+            public bool IsCanvas;
+            public bool IsGenerated;
+            public UIWElement Element;
+            public UIWPlannedOperation BackingOperation;
+            public int OperationCount;
+            public int SelectedOperationCount;
+            public readonly List<UIWPlannedOperation> TargetOperations = new List<UIWPlannedOperation>();
             public List<UIWHierarchyEntry> Children = new List<UIWHierarchyEntry>();
         }
 
+        // Legacy change-list row model is retained for the existing helper methods, but the active
+        // review surface is the unified hierarchy tree.
         private sealed class UIWPlanRow
         {
             public bool IsGroup;
@@ -44,20 +54,38 @@ namespace AZSoftStudio.UIWeaver.Editor
             private readonly List<UIWDocumentPickerEntry> visibleDocuments = new List<UIWDocumentPickerEntry>();
             private ListView documentList;
             private Label emptyMessage;
+            private Label scanNotice;
+            private string scanError;
+            private int scanSkipped;
 
             public UIWDocumentPickerPopup(Action<TextAsset> onSelected)
             {
                 this.onSelected = onSelected;
-                string[] guids = AssetDatabase.FindAssets("t:TextAsset");
-                for (int i = 0; i < guids.Length; i++)
+                try
                 {
-                    string assetPath = AssetDatabase.GUIDToAssetPath(guids[i]);
-                    if (!string.Equals(Path.GetExtension(assetPath), ".json", StringComparison.OrdinalIgnoreCase)) continue;
-                    TextAsset asset = AssetDatabase.LoadAssetAtPath<TextAsset>(assetPath);
-                    if (!IsUIWDocumentAsset(asset)) continue;
-                    allDocuments.Add(new UIWDocumentPickerEntry { Asset = asset, AssetPath = assetPath });
+                    string[] guids = AssetDatabase.FindAssets("t:TextAsset");
+                    for (int i = 0; i < guids.Length; i++)
+                    {
+                        try
+                        {
+                            string assetPath = AssetDatabase.GUIDToAssetPath(guids[i]);
+                            if (string.IsNullOrEmpty(assetPath) || !string.Equals(Path.GetExtension(assetPath), ".json", StringComparison.OrdinalIgnoreCase)) continue;
+                            TextAsset asset = AssetDatabase.LoadAssetAtPath<TextAsset>(assetPath);
+                            if (!IsUIWDocumentAsset(asset)) continue;
+                            allDocuments.Add(new UIWDocumentPickerEntry { Asset = asset, AssetPath = assetPath });
+                        }
+                        catch (Exception)
+                        {
+                            // A single broken/importing asset must not prevent discovery of other documents.
+                            scanSkipped++;
+                        }
+                    }
+                    allDocuments.Sort((left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.AssetPath, right.AssetPath));
                 }
-                allDocuments.Sort((left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.AssetPath, right.AssetPath));
+                catch (Exception exception)
+                {
+                    scanError = "UI document list could not be loaded (" + exception.GetType().Name + ").";
+                }
             }
 
             public override Vector2 GetWindowSize()
@@ -84,6 +112,14 @@ namespace AZSoftStudio.UIWeaver.Editor
                 search.style.marginTop = 4;
                 search.RegisterValueChangedCallback(evt => Refresh(evt.newValue));
                 root.Add(search);
+
+                scanNotice = new Label();
+                scanNotice.style.whiteSpace = WhiteSpace.Normal;
+                scanNotice.style.fontSize = 10;
+                scanNotice.style.opacity = 0.8f;
+                scanNotice.style.display = scanSkipped > 0 || scanError != null ? DisplayStyle.Flex : DisplayStyle.None;
+                scanNotice.text = scanError ?? (scanSkipped > 0 ? scanSkipped + " project asset(s) could not be checked; other documents are still available." : string.Empty);
+                root.Add(scanNotice);
 
                 documentList = new ListView(visibleDocuments, 40, MakeDocumentRow, BindDocumentRow)
                 {
@@ -130,13 +166,13 @@ namespace AZSoftStudio.UIWeaver.Editor
 
             private void BindDocumentRow(VisualElement row, int index)
             {
+                if (row == null || index < 0 || index >= visibleDocuments.Count) return;
                 UIWDocumentPickerEntry entry = visibleDocuments[index];
+                if (entry == null) return;
                 Label name = row.Q<Label>("document-name");
                 Label path = row.Q<Label>("document-path");
-                name.text = Path.GetFileName(entry.AssetPath);
-                name.tooltip = entry.AssetPath;
-                path.text = entry.AssetPath;
-                path.tooltip = entry.AssetPath;
+                if (name != null) { name.text = Path.GetFileName(entry.AssetPath ?? string.Empty); name.tooltip = entry.AssetPath; }
+                if (path != null) { path.text = entry.AssetPath ?? string.Empty; path.tooltip = entry.AssetPath; }
             }
 
             private void Refresh(string query)
@@ -155,7 +191,9 @@ namespace AZSoftStudio.UIWeaver.Editor
                 if (emptyMessage != null)
                 {
                     emptyMessage.text = allDocuments.Count == 0
-                        ? "No UIWeaver JSON documents were found in the project. Import a .json document with format \"uiw\" to use it here."
+                        ? (scanError ?? (scanSkipped > 0
+                            ? "No UIWeaver JSON documents were found. " + scanSkipped + " project asset(s) could not be checked."
+                            : "No UIWeaver JSON documents were found in the project. Import a .json document with format \"uiw\" to use it here."))
                         : "No documents match this search.";
                     emptyMessage.style.display = visibleDocuments.Count == 0 ? DisplayStyle.Flex : DisplayStyle.None;
                 }
@@ -179,18 +217,26 @@ namespace AZSoftStudio.UIWeaver.Editor
         private TextAsset source;
         private UIWPreflightResult result;
         private ScrollView mainContentScroll;
+        private TwoPaneSplitView reviewSplitView;
+        private ScrollView inspectorScroll;
+        private VisualElement hierarchyPane;
+        private VisualElement inspectorPane;
+        private bool reviewSplitStacked;
+        private bool reviewSplitInitialized;
+        private bool? reviewHeaderCompact;
         private UnityEngine.UIElements.Button documentPickerButton;
         private Label documentPickerName;
         private UnityEngine.UIElements.Button reviewButton;
         private Foldout diagnosticsFoldout;
-        private Foldout hierarchyFoldout;
         private Foldout operationsFoldout;
         private VisualElement diagnosticDetail;
         private VisualElement operationDetail;
+        private VisualElement hierarchyHost;
         private ListView diagnosticList;
         private TreeView hierarchyList;
         private ListView operationList;
         private ToolbarSearchField operationSearchField;
+        private ToolbarMenu buildGroupMenu;
         private Toggle selectAllToggle;
         private List<UIWHierarchyEntry> hierarchyEntries;
         private Texture hierarchyGameObjectIcon;
@@ -207,10 +253,14 @@ namespace AZSoftStudio.UIWeaver.Editor
         private bool operationsBuilt;
         private UIWPreflightDiagnostic selectedDiagnostic;
         private UIWPlannedOperation selectedOperation;
+        private UIWHierarchyEntry selectedHierarchyEntry;
         private List<UIWPlanRow> operationRows = new List<UIWPlanRow>();
         private readonly Dictionary<string, List<UIWPlannedOperation>> operationsByGroup = new Dictionary<string, List<UIWPlannedOperation>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, List<UIWPlannedOperation>> operationsByTarget = new Dictionary<string, List<UIWPlannedOperation>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, List<UIWPlannedOperation>> operationsByDependency = new Dictionary<string, List<UIWPlannedOperation>>(StringComparer.Ordinal);
         private readonly Dictionary<string, UIWPlannedOperation> operationsById = new Dictionary<string, UIWPlannedOperation>(StringComparer.Ordinal);
         private readonly Dictionary<string, UIWElement> documentElementsById = new Dictionary<string, UIWElement>(StringComparer.Ordinal);
+        private readonly Dictionary<string, UIWHierarchyEntry> hierarchyEntriesById = new Dictionary<string, UIWHierarchyEntry>(StringComparer.Ordinal);
         private UIWDocument indexedDocument;
         private readonly HashSet<string> expandedGroupKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private Foldout technicalDetailsFoldout;
@@ -233,9 +283,9 @@ namespace AZSoftStudio.UIWeaver.Editor
             result = null;
             selectedDiagnostic = null;
             selectedOperation = null;
+            selectedHierarchyEntry = null;
             selectedOperationIds.Clear();
             knownOperationIds.Clear();
-            expandedGroupKeys.Clear();
             operationSearchQuery = string.Empty;
             UpdateDocumentPickerButton();
             if (rootVisualElement != null) RebuildReport();
@@ -263,10 +313,17 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         private static bool IsUIWDocumentAsset(TextAsset asset)
         {
-            if (asset == null) return false;
-            string assetPath = AssetDatabase.GetAssetPath(asset);
-            return string.Equals(Path.GetExtension(assetPath), ".json", StringComparison.OrdinalIgnoreCase) &&
-                   HasUIWFormatMarker(asset.text);
+            try
+            {
+                if (asset == null) return false;
+                string assetPath = AssetDatabase.GetAssetPath(asset);
+                return string.Equals(Path.GetExtension(assetPath), ".json", StringComparison.OrdinalIgnoreCase) &&
+                       HasUIWFormatMarker(asset.text);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         private static bool HasUIWFormatMarker(string json)
@@ -302,9 +359,10 @@ namespace AZSoftStudio.UIWeaver.Editor
             spacer.style.flexGrow = 1;
             toolbar.Add(spacer);
             rootVisualElement.Add(toolbar);
+            rootVisualElement.RegisterCallback<GeometryChangedEvent>(evt => UpdateReviewHeaderHeight(evt.newRect.height));
 
-            // Keep the workflow header and review sections inside one bounded scroll area.
-            // Without this, an expanded detail panel can push later categories past the window edge.
+            // Keep the workflow header and diagnostics in a bounded scroll area. The review workspace
+            // sits beside it in the root layout so its split panes receive a real, finite height.
             mainContentScroll = new ScrollView(ScrollViewMode.Vertical);
             mainContentScroll.style.flexGrow = 1;
             mainContentScroll.style.flexShrink = 1;
@@ -395,12 +453,17 @@ namespace AZSoftStudio.UIWeaver.Editor
             diagnosticsFoldout.Add(copyAllErrorsButton);
             mainContentScroll.Add(diagnosticsFoldout);
 
-            operationsFoldout = new Foldout { text = "Scene changes", value = false };
+            operationsFoldout = new Foldout { text = "UI hierarchy and changes", value = false };
             operationsFoldout.RegisterValueChangedCallback(evt =>
             {
                 if (evt.newValue) EnsureOperationList();
             });
-            mainContentScroll.Add(operationsFoldout);
+            operationsFoldout.style.flexGrow = 1;
+            operationsFoldout.style.flexShrink = 1;
+            operationsFoldout.style.minHeight = 0;
+            operationsFoldout.style.minWidth = 0;
+            operationsFoldout.style.display = DisplayStyle.None;
+            rootVisualElement.Add(operationsFoldout);
 
             buildSelectedButton = new UnityEngine.UIElements.Button { text = "Build selected changes" };
             buildSelectedButton.SetEnabled(false);
@@ -416,13 +479,6 @@ namespace AZSoftStudio.UIWeaver.Editor
             buildActionHelp = new HelpBox(string.Empty, HelpBoxMessageType.Info);
             buildActionHelp.style.display = DisplayStyle.None;
             buildFooter.Add(buildActionHelp);
-
-            hierarchyFoldout = new Foldout { text = "UI hierarchy", value = false };
-            hierarchyFoldout.RegisterValueChangedCallback(evt =>
-            {
-                if (evt.newValue) EnsureHierarchyList();
-            });
-            mainContentScroll.Add(hierarchyFoldout);
 
             RebuildReport();
         }
@@ -455,7 +511,6 @@ namespace AZSoftStudio.UIWeaver.Editor
             selectedOperation = null;
             selectedOperationIds.Clear();
             knownOperationIds.Clear();
-            expandedGroupKeys.Clear();
             operationSearchQuery = string.Empty;
             if (result != null)
             {
@@ -468,6 +523,10 @@ namespace AZSoftStudio.UIWeaver.Editor
             }
             diagnosticList = null;
             operationList = null;
+            hierarchyList = null;
+            hierarchyHost = null;
+            hierarchyBuilt = false;
+            selectedHierarchyEntry = null;
             diagnosticsBuilt = false;
             operationsBuilt = false;
             RebuildReport();
@@ -480,6 +539,7 @@ namespace AZSoftStudio.UIWeaver.Editor
                 readOnlyNote.text = "Target scene: " + SceneManager.GetActiveScene().name + ". Analyzing does not change this scene.";
             if (result == null)
             {
+                UpdateReviewHeaderHeight(rootVisualElement.resolvedStyle.height);
                 if (workflowStatus != null) workflowStatus.text = source == null
                     ? "Choose a UI document to continue."
                     : "Select Proceed to Review to check this document against the active scene.";
@@ -491,7 +551,6 @@ namespace AZSoftStudio.UIWeaver.Editor
                 if (buildSelectedButton != null) buildSelectedButton.style.display = DisplayStyle.None;
                 if (buildActionHelp != null) buildActionHelp.style.display = DisplayStyle.None;
                 diagnosticsFoldout.style.display = DisplayStyle.None;
-                hierarchyFoldout.style.display = DisplayStyle.None;
                 operationsFoldout.style.display = DisplayStyle.None;
                 resultSummary.Clear();
                 AddStatusPanel(source == null ? "CHOOSE A UI FILE" : "READY FOR REVIEW",
@@ -505,21 +564,24 @@ namespace AZSoftStudio.UIWeaver.Editor
                     copyAllErrorsButton.style.display = DisplayStyle.None;
                 }
                 diagnosticsFoldout.text = "Issues and checks";
-                hierarchyFoldout.text = "UI hierarchy";
-                operationsFoldout.text = "Scene changes";
+                operationsFoldout.text = "UI hierarchy and changes";
                 diagnosticsFoldout.contentContainer.Clear();
                 diagnosticsFoldout.Add(copyAllErrorsButton);
-                hierarchyFoldout.contentContainer.Clear();
                 operationsFoldout.contentContainer.Clear();
                 diagnosticsFoldout.value = false;
-                hierarchyFoldout.value = false;
                 operationsFoldout.value = false;
                 diagnosticList = null;
                 hierarchyList = null;
                 hierarchyEntries = null;
-                operationList = null;
-                diagnosticsBuilt = false;
+                hierarchyHost = null;
+                reviewSplitView = null;
+                inspectorScroll = null;
+                hierarchyPane = null;
+                inspectorPane = null;
+                reviewSplitInitialized = false;
                 hierarchyBuilt = false;
+                operationDetail = null;
+                diagnosticsBuilt = false;
                 operationsBuilt = false;
                 return;
             }
@@ -527,6 +589,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             int errors = CountDiagnostics(UIWDiagnosticSeverity.Error);
             int warnings = CountDiagnostics(UIWDiagnosticSeverity.Warning);
             int infos = CountDiagnostics(UIWDiagnosticSeverity.Info);
+            UpdateReviewHeaderHeight(rootVisualElement.resolvedStyle.height);
             if (reviewButton != null)
             {
                 reviewButton.text = "Re-analyze";
@@ -536,9 +599,8 @@ namespace AZSoftStudio.UIWeaver.Editor
             if (workflowStatus != null)
                 workflowStatus.text = result.HasErrors
                     ? "Fix the issues listed below before building. Select an issue to read how to resolve it."
-                    : "Review the changes below. Clear any changes you do not want added to the open scene.";
+                    : "Review the UI hierarchy and include the changes you want applied to the open scene.";
             if (buildSelectedButton != null) buildSelectedButton.style.display = DisplayStyle.Flex;
-            hierarchyFoldout.style.display = DisplayStyle.Flex;
             operationsFoldout.style.display = DisplayStyle.Flex;
             if (buildActionHelp != null)
             {
@@ -569,27 +631,49 @@ namespace AZSoftStudio.UIWeaver.Editor
             diagnosticsFoldout.text = result.HasErrors ? "Issues to fix (" + errors + ")" : "Warnings and notes (" + (warnings + infos) + ")";
             diagnosticsFoldout.style.display = result.Diagnostics.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             int elementCount = result.Document == null || result.Document.elements == null ? 0 : result.Document.elements.Count;
-            int hierarchyCount = elementCount + (result.Document != null && result.Document.canvas != null ? 1 : 0);
-            hierarchyFoldout.text = "UI hierarchy (" + hierarchyCount + " objects)";
-            operationsFoldout.text = "Changes to apply to the scene (" + result.Operations.Count + ")";
+            int generatedButtonLabels = 0;
+            if (result.Document != null && result.Document.elements != null)
+                for (int i = 0; i < result.Document.elements.Count; i++)
+                    if (result.Document.elements[i] != null && result.Document.elements[i].type == "Button") generatedButtonLabels++;
+            int hierarchyCount = elementCount + generatedButtonLabels + (result.Document != null && result.Document.canvas != null ? 1 : 0);
+            operationsFoldout.text = "UI hierarchy and changes (" + hierarchyCount + " objects · " + result.Operations.Count + " changes)";
             diagnosticsFoldout.contentContainer.Clear();
             diagnosticsFoldout.Add(copyAllErrorsButton);
-            hierarchyFoldout.contentContainer.Clear();
             operationsFoldout.contentContainer.Clear();
             diagnosticList = null;
             hierarchyList = null;
             hierarchyEntries = null;
-            operationList = null;
-            diagnosticsBuilt = false;
+            hierarchyHost = null;
+            reviewSplitView = null;
+            inspectorScroll = null;
+            hierarchyPane = null;
+            inspectorPane = null;
+            reviewSplitInitialized = false;
             hierarchyBuilt = false;
+            diagnosticsBuilt = false;
             operationsBuilt = false;
-            hierarchyFoldout.value = false;
-            // The user has reached the review step; expose the selection controls immediately.
-            // The ListView is virtualized and groups remain collapsed, so this stays bounded for large plans.
             operationsFoldout.value = true;
             EnsureOperationList();
             diagnosticsFoldout.value = errors > 0;
             if (diagnosticsFoldout.value) EnsureDiagnosticList();
+        }
+
+        private void UpdateReviewHeaderHeight(float windowHeight)
+        {
+            if (mainContentScroll == null) return;
+            if (result == null)
+            {
+                mainContentScroll.style.flexGrow = 1;
+                mainContentScroll.style.maxHeight = StyleKeyword.Auto;
+                reviewHeaderCompact = null;
+                return;
+            }
+
+            bool compact = windowHeight > 0 && windowHeight < 520;
+            if (reviewHeaderCompact.HasValue && reviewHeaderCompact.Value == compact) return;
+            reviewHeaderCompact = compact;
+            mainContentScroll.style.flexGrow = 0;
+            mainContentScroll.style.maxHeight = Length.Percent(compact ? 27 : 42);
         }
 
         private void EnsureDiagnosticList()
@@ -629,7 +713,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             var row = new VisualElement();
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.Center;
-            row.style.minHeight = 34;
+            row.style.minHeight = 30;
             var summary = new Label { name = "summary" };
             summary.style.flexGrow = 1;
             summary.style.minWidth = 0;
@@ -651,15 +735,23 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         private void BindDiagnosticRow(VisualElement row, int index)
         {
+            if (row == null || result == null || index < 0 || index >= result.Diagnostics.Count) return;
             UIWPreflightDiagnostic diagnostic = result.Diagnostics[index];
+            if (diagnostic == null) return;
             row.userData = diagnostic;
             Label summary = row.Q<Label>("summary");
-            summary.text = diagnostic.Severity.ToString() + ": " + diagnostic.Message;
-            summary.tooltip = diagnostic.Message;
+            if (summary != null)
+            {
+                summary.text = diagnostic.Severity + ": " + (diagnostic.Message ?? "No message provided.");
+                summary.tooltip = diagnostic.Message ?? string.Empty;
+            }
             ToolbarButton copy = row.Q<ToolbarButton>("copy");
-            copy.SetEnabled(true);
-            copy.text = "Copy details";
-            copy.tooltip = "Copy this message with its Unity location and code.";
+            if (copy != null)
+            {
+                copy.SetEnabled(true);
+                copy.text = "Copy details";
+                copy.tooltip = "Copy this message with its Unity location and code.";
+            }
         }
 
         private void RenderDiagnosticDetail()
@@ -680,44 +772,127 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         private void EnsureHierarchyList()
         {
-            if (hierarchyBuilt || hierarchyFoldout == null) return;
+            if (hierarchyBuilt || operationsFoldout == null) return;
             hierarchyBuilt = true;
-            if (result == null || result.Document == null || result.Document.elements == null)
+            hierarchyHost?.Clear();
+            if (result == null || result.Document == null || result.Document.schemaVersion == 4 ||
+                result.Document.canvas == null || result.Document.elements == null)
             {
-                hierarchyFoldout.Add(new Label("Fix the document issues above to view its UI hierarchy."));
+                var unsupported = new Label(result != null && result.Document != null && result.Document.schemaVersion == 4
+                    ? "Schema 4 can be parsed, but this builder cannot preview or apply it yet."
+                    : "Fix the document issues above to view its UI hierarchy.");
+                unsupported.style.whiteSpace = WhiteSpace.Normal;
+                hierarchyHost?.Add(unsupported);
                 return;
             }
 
             UIWDocument document = result.Document;
-            var childrenByParent = new Dictionary<string, List<UIWHierarchyEntry>>(StringComparer.Ordinal);
+            if (string.IsNullOrWhiteSpace(document.canvas.id))
+            {
+                var invalidCanvas = new Label("The hierarchy preview is unavailable because the Canvas has no valid ID. Review the document issue above.");
+                invalidCanvas.style.whiteSpace = WhiteSpace.Normal;
+                hierarchyHost?.Add(invalidCanvas);
+                return;
+            }
+            IndexOperations();
             hierarchyEntries = new List<UIWHierarchyEntry>(document.elements.Count + 1);
             var canvasEntry = new UIWHierarchyEntry
             {
                 Id = document.canvas.id,
                 TreeId = 1,
-                DisplayName = "UIW_Canvas"
+                DisplayName = "UIW_Canvas",
+                IsCanvas = true,
+                ParentId = null
             };
+            AddTargetOperations(canvasEntry);
             hierarchyEntries.Add(canvasEntry);
 
             for (int i = 0; i < document.elements.Count; i++)
             {
                 UIWElement element = document.elements[i];
-                if (element == null) continue;
+                // Invalid IDs are reported by preflight and cannot be selected safely in this tree.
+                if (element == null || string.IsNullOrWhiteSpace(element.id)) continue;
                 string parentId = string.IsNullOrEmpty(element.parentId) ? document.canvas.id : element.parentId;
                 var entry = new UIWHierarchyEntry
                 {
                     Id = element.id,
                     TreeId = hierarchyEntries.Count + 1,
-                    DisplayName = string.IsNullOrWhiteSpace(element.name) ? element.type : element.name
+                    DisplayName = ElementName(element),
+                    ParentId = parentId,
+                    Element = element
                 };
+                AddTargetOperations(entry);
                 hierarchyEntries.Add(entry);
-                List<UIWHierarchyEntry> children;
-                if (!childrenByParent.TryGetValue(parentId, out children))
+            }
+
+            var entriesById = new Dictionary<string, UIWHierarchyEntry>(StringComparer.Ordinal);
+            for (int i = 0; i < hierarchyEntries.Count; i++)
+                if (!string.IsNullOrWhiteSpace(hierarchyEntries[i].Id)) entriesById[hierarchyEntries[i].Id] = hierarchyEntries[i];
+            for (int i = 0; i < document.elements.Count; i++)
+            {
+                UIWElement element = document.elements[i];
+                if (element == null || string.IsNullOrWhiteSpace(element.id) || element.type != "Button") continue;
+                UIWHierarchyEntry buttonEntry;
+                if (!entriesById.TryGetValue(element.id, out buttonEntry)) continue;
+                UIWPlannedOperation generatedBy = null;
+                for (int o = 0; o < buttonEntry.TargetOperations.Count; o++)
+                    if (buttonEntry.TargetOperations[o].Id.StartsWith("element:", StringComparison.Ordinal)) { generatedBy = buttonEntry.TargetOperations[o]; break; }
+                string generatedId = "__uiw_generated_label__" + element.id;
+                while (entriesById.ContainsKey(generatedId)) generatedId += "_";
+                var labelEntry = new UIWHierarchyEntry
                 {
-                    children = new List<UIWHierarchyEntry>();
-                    childrenByParent.Add(parentId, children);
+                    Id = generatedId,
+                    ParentId = element.id,
+                    TreeId = hierarchyEntries.Count + 1,
+                    DisplayName = "Label",
+                    IsGenerated = true,
+                    BackingOperation = generatedBy
+                };
+                buttonEntry.Children.Add(labelEntry);
+                hierarchyEntries.Add(labelEntry);
+                entriesById[labelEntry.Id] = labelEntry;
+            }
+            for (int i = 0; i < hierarchyEntries.Count; i++)
+            {
+                UIWHierarchyEntry entry = hierarchyEntries[i];
+                if (entry.IsGenerated) continue;
+                if (string.IsNullOrEmpty(entry.ParentId)) continue;
+                UIWHierarchyEntry parent;
+                if (entriesById.TryGetValue(entry.ParentId, out parent)) parent.Children.Add(entry);
+            }
+            hierarchyEntriesById.Clear();
+            for (int i = 0; i < hierarchyEntries.Count; i++)
+                if (!string.IsNullOrWhiteSpace(hierarchyEntries[i].Id)) hierarchyEntriesById[hierarchyEntries[i].Id] = hierarchyEntries[i];
+
+            string query = operationSearchQuery ?? string.Empty;
+            var visibleTreeIds = new HashSet<int>();
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                for (int i = 0; i < hierarchyEntries.Count; i++) visibleTreeIds.Add(hierarchyEntries[i].TreeId);
+            }
+            else
+            {
+                for (int i = 0; i < hierarchyEntries.Count; i++)
+                {
+                    UIWHierarchyEntry entry = hierarchyEntries[i];
+                    if (!MatchesHierarchyEntry(entry, query)) continue;
+                    UIWHierarchyEntry current = entry;
+                    while (current != null && visibleTreeIds.Add(current.TreeId))
+                    {
+                        if (string.IsNullOrEmpty(current.ParentId)) break;
+                        entriesById.TryGetValue(current.ParentId, out current);
+                    }
                 }
-                children.Add(entry);
+                if (visibleTreeIds.Count == 0)
+                {
+                    selectedHierarchyEntry = null;
+                    selectedOperation = null;
+                    var empty = new Label("No UI objects match this search.");
+                    empty.style.opacity = 0.75f;
+                    hierarchyHost?.Add(empty);
+                    RenderOperationDetail();
+                    return;
+                }
             }
 
             var traversal = new Stack<UIWHierarchyEntry>();
@@ -726,12 +901,10 @@ namespace AZSoftStudio.UIWeaver.Editor
             while (traversal.Count > 0)
             {
                 UIWHierarchyEntry current = traversal.Pop();
+                if (!visibleTreeIds.Contains(current.TreeId)) continue;
                 postOrder.Push(current);
-                List<UIWHierarchyEntry> children;
-                if (!childrenByParent.TryGetValue(current.Id, out children)) continue;
-                current.Children = children;
-                for (int i = children.Count - 1; i >= 0; i--)
-                    traversal.Push(children[i]);
+                for (int i = current.Children.Count - 1; i >= 0; i--)
+                    if (visibleTreeIds.Contains(current.Children[i].TreeId)) traversal.Push(current.Children[i]);
             }
 
             var treeItemsById = new Dictionary<int, TreeViewItemData<UIWHierarchyEntry>>(hierarchyEntries.Count);
@@ -741,6 +914,7 @@ namespace AZSoftStudio.UIWeaver.Editor
                 var childItems = new List<TreeViewItemData<UIWHierarchyEntry>>(entry.Children.Count);
                 for (int i = 0; i < entry.Children.Count; i++)
                 {
+                    if (!visibleTreeIds.Contains(entry.Children[i].TreeId)) continue;
                     TreeViewItemData<UIWHierarchyEntry> childItem;
                     if (treeItemsById.TryGetValue(entry.Children[i].TreeId, out childItem))
                         childItems.Add(childItem);
@@ -749,16 +923,157 @@ namespace AZSoftStudio.UIWeaver.Editor
             }
 
             TreeViewItemData<UIWHierarchyEntry> rootItem = treeItemsById[canvasEntry.TreeId];
+            RecalculateHierarchySelectionStates();
             hierarchyList = new TreeView(24, MakeHierarchyRow, BindHierarchyRow)
             {
-                selectionType = SelectionType.None,
+                selectionType = SelectionType.Single,
                 horizontalScrollingEnabled = false,
             };
             hierarchyList.style.minWidth = 0;
+            hierarchyList.style.minHeight = 0;
+            hierarchyList.style.flexGrow = 1;
+            hierarchyList.style.flexShrink = 1;
             hierarchyList.SetRootItems(new List<TreeViewItemData<UIWHierarchyEntry>> { rootItem });
-            hierarchyList.ExpandAll();
-            hierarchyList.style.height = Math.Min(320, Math.Max(48, hierarchyList.GetTreeCount() * 24));
-            hierarchyFoldout.Add(hierarchyList);
+            hierarchyList.ExpandItem(canvasEntry.TreeId);
+            if (!string.IsNullOrWhiteSpace(query)) hierarchyList.ExpandAll();
+            hierarchyList.selectionChanged += SelectHierarchyEntry;
+            hierarchyHost?.Add(hierarchyList);
+            if (selectedHierarchyEntry == null || !visibleTreeIds.Contains(selectedHierarchyEntry.TreeId))
+            {
+                selectedHierarchyEntry = canvasEntry;
+                selectedOperation = GetPrimaryOperation(canvasEntry);
+            }
+            hierarchyList.SetSelectionById(selectedHierarchyEntry.TreeId);
+            RenderOperationDetail();
+        }
+
+        private static bool MatchesHierarchyEntry(UIWHierarchyEntry entry, string query)
+        {
+            if (entry == null) return false;
+            query = query ?? string.Empty;
+            if ((entry.DisplayName ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            for (int i = 0; i < entry.TargetOperations.Count; i++)
+            {
+                UIWPlannedOperation operation = entry.TargetOperations[i];
+                if (operation != null &&
+                    ((operation.DisplayLabel ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                     (operation.DisplaySummary ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)) return true;
+            }
+            return false;
+        }
+
+        private void IndexOperations()
+        {
+            operationsByGroup.Clear();
+            operationsByTarget.Clear();
+            operationsByDependency.Clear();
+            operationsById.Clear();
+            if (result == null) return;
+            for (int i = 0; i < result.Operations.Count; i++)
+            {
+                UIWPlannedOperation operation = result.Operations[i];
+                if (operation == null) continue;
+                if (!string.IsNullOrEmpty(operation.Id)) operationsById[operation.Id] = operation;
+                for (int d = 0; d < operation.DependsOn.Count; d++)
+                {
+                    string dependencyId = operation.DependsOn[d];
+                    if (string.IsNullOrEmpty(dependencyId)) continue;
+                    List<UIWPlannedOperation> dependents;
+                    if (!operationsByDependency.TryGetValue(dependencyId, out dependents))
+                    {
+                        dependents = new List<UIWPlannedOperation>();
+                        operationsByDependency.Add(dependencyId, dependents);
+                    }
+                    dependents.Add(operation);
+                }
+                if (string.IsNullOrEmpty(operation.TargetId)) continue;
+                List<UIWPlannedOperation> targetOperations;
+                if (!operationsByTarget.TryGetValue(operation.TargetId, out targetOperations))
+                {
+                    targetOperations = new List<UIWPlannedOperation>();
+                    operationsByTarget.Add(operation.TargetId, targetOperations);
+                }
+                targetOperations.Add(operation);
+                if (string.IsNullOrWhiteSpace(operation.SelectionGroupKey)) continue;
+                List<UIWPlannedOperation> group;
+                if (!operationsByGroup.TryGetValue(operation.SelectionGroupKey, out group))
+                {
+                    group = new List<UIWPlannedOperation>();
+                    operationsByGroup.Add(operation.SelectionGroupKey, group);
+                }
+                group.Add(operation);
+            }
+        }
+
+        private void AddTargetOperations(UIWHierarchyEntry entry)
+        {
+            if (entry == null || result == null) return;
+            List<UIWPlannedOperation> operations;
+            if (operationsByTarget.TryGetValue(entry.Id, out operations)) entry.TargetOperations.AddRange(operations);
+        }
+
+        private void RecalculateHierarchySelectionStates()
+        {
+            if (hierarchyEntries == null || hierarchyEntries.Count == 0) return;
+            var traversal = new Stack<UIWHierarchyEntry>();
+            var postOrder = new List<UIWHierarchyEntry>(hierarchyEntries.Count);
+            traversal.Push(hierarchyEntries[0]);
+            while (traversal.Count > 0)
+            {
+                UIWHierarchyEntry entry = traversal.Pop();
+                postOrder.Add(entry);
+                entry.OperationCount = entry.TargetOperations.Count;
+                entry.SelectedOperationCount = 0;
+                for (int i = 0; i < entry.TargetOperations.Count; i++)
+                    if (selectedOperationIds.Contains(entry.TargetOperations[i].Id)) entry.SelectedOperationCount++;
+                for (int i = 0; i < entry.Children.Count; i++) traversal.Push(entry.Children[i]);
+            }
+            for (int i = postOrder.Count - 1; i >= 0; i--)
+            {
+                UIWHierarchyEntry entry = postOrder[i];
+                if (entry.IsGenerated || string.IsNullOrEmpty(entry.ParentId)) continue;
+                UIWHierarchyEntry parent;
+                if (!hierarchyEntriesById.TryGetValue(entry.ParentId, out parent)) continue;
+                parent.OperationCount += entry.OperationCount;
+                parent.SelectedOperationCount += entry.SelectedOperationCount;
+            }
+        }
+
+        private void SetHierarchySubtreeSelected(UIWHierarchyEntry root, bool selected)
+        {
+            if (root == null) return;
+            var pending = new Stack<UIWHierarchyEntry>();
+            var operations = new List<UIWPlannedOperation>();
+            pending.Push(root);
+            while (pending.Count > 0)
+            {
+                UIWHierarchyEntry entry = pending.Pop();
+                operations.AddRange(entry.TargetOperations);
+                for (int i = 0; i < entry.Children.Count; i++) pending.Push(entry.Children[i]);
+            }
+            SetOperationsSelected(operations, selected);
+        }
+
+        private void SelectHierarchyEntry(IEnumerable<object> selected)
+        {
+            selectedHierarchyEntry = null;
+            foreach (object item in selected)
+            {
+                selectedHierarchyEntry = item as UIWHierarchyEntry;
+                break;
+            }
+            selectedOperation = GetPrimaryOperation(selectedHierarchyEntry);
+            RenderOperationDetail();
+        }
+
+        private static UIWPlannedOperation GetPrimaryOperation(UIWHierarchyEntry entry)
+        {
+            if (entry == null) return null;
+            if (entry.BackingOperation != null) return entry.BackingOperation;
+            string preferredPrefix = entry.IsCanvas ? "canvas:" : "element:";
+            for (int i = 0; i < entry.TargetOperations.Count; i++)
+                if (entry.TargetOperations[i].Id.StartsWith(preferredPrefix, StringComparison.Ordinal)) return entry.TargetOperations[i];
+            return entry.TargetOperations.Count > 0 ? entry.TargetOperations[0] : null;
         }
 
         private VisualElement MakeHierarchyRow()
@@ -768,6 +1083,17 @@ namespace AZSoftStudio.UIWeaver.Editor
             row.style.alignItems = Align.Center;
             row.style.minWidth = 0;
             row.style.height = 24;
+            var include = new Toggle { name = "include" };
+            include.style.marginLeft = 0;
+            include.style.marginRight = 3;
+            include.RegisterValueChangedCallback(evt =>
+            {
+                UIWHierarchyEntry entry = row.userData as UIWHierarchyEntry;
+                if (entry == null) return;
+                SetHierarchySubtreeSelected(entry, evt.newValue);
+                UpdateSelectionReview();
+            });
+            row.Add(include);
             var icon = new Image { name = "hierarchy-icon" };
             icon.style.width = 16;
             icon.style.height = 16;
@@ -781,110 +1107,256 @@ namespace AZSoftStudio.UIWeaver.Editor
             label.style.textOverflow = TextOverflow.Ellipsis;
             label.style.fontSize = 12;
             row.Add(label);
+            var state = new Label { name = "hierarchy-state" };
+            state.style.fontSize = 10;
+            state.style.opacity = 0.74f;
+            state.style.marginLeft = 5;
+            state.style.marginRight = 5;
+            row.Add(state);
+            row.RegisterCallback<ClickEvent>(evt =>
+            {
+                if (IsInsideControl(evt.target as VisualElement, row)) return;
+                UIWHierarchyEntry entry = row.userData as UIWHierarchyEntry;
+                if (entry != null && hierarchyList != null) hierarchyList.SetSelectionById(entry.TreeId);
+            });
             return row;
         }
 
         private void BindHierarchyRow(VisualElement row, int index)
         {
+            if (row == null || hierarchyList == null) return;
             UIWHierarchyEntry entry = hierarchyList.GetItemDataForIndex<UIWHierarchyEntry>(index);
+            row.userData = entry;
             Label label = row.Q<Label>("hierarchy-label");
             Image icon = row.Q<Image>("hierarchy-icon");
+            Toggle include = row.Q<Toggle>("include");
+            Label state = row.Q<Label>("hierarchy-state");
             if (hierarchyGameObjectIcon == null)
                 hierarchyGameObjectIcon = EditorGUIUtility.ObjectContent(null, typeof(GameObject)).image;
-            icon.image = hierarchyGameObjectIcon;
-            label.text = entry == null ? string.Empty : entry.DisplayName;
+            if (icon != null) icon.image = hierarchyGameObjectIcon;
+            if (label != null) label.text = entry == null ? string.Empty : entry.DisplayName ?? "(unnamed)";
+            int selected = entry == null ? 0 : entry.SelectedOperationCount;
+            UIWPlannedOperation primary = GetPrimaryOperation(entry);
+            bool generatedIncluded = entry != null && entry.IsGenerated && entry.BackingOperation != null && selectedOperationIds.Contains(entry.BackingOperation.Id);
+            if (include != null)
+            {
+                include.SetValueWithoutNotify(generatedIncluded || entry != null && entry.OperationCount > 0 && selected == entry.OperationCount);
+                include.showMixedValue = selected > 0 && entry != null && selected < entry.OperationCount;
+                include.SetEnabled(entry != null && entry.OperationCount > 0 && !entry.IsGenerated && result != null && !result.HasErrors);
+                include.tooltip = entry == null ? string.Empty : entry.IsGenerated
+                    ? "This helper object is generated as part of its Button."
+                    : "Include the planned changes for " + (entry.DisplayName ?? "this object") + ".";
+            }
+            if (state != null)
+            {
+                state.text = entry != null && entry.IsGenerated ? "GENERATED" : primary == null || string.IsNullOrEmpty(primary.Kind) ? string.Empty : primary.Kind.ToUpperInvariant();
+                state.tooltip = primary == null ? string.Empty : primary.DisplaySummary ?? string.Empty;
+            }
+            if (icon != null) icon.image = entry != null && entry.IsCanvas
+                ? GetInspectorTypeIcon(typeof(UnityEngine.Canvas))
+                : hierarchyGameObjectIcon;
         }
 
         private void EnsureOperationList()
         {
             if (operationsBuilt || result == null) return;
             operationsBuilt = true;
-            if (result.Operations.Count == 0)
-            {
-                operationsFoldout.Add(new Label("This document matches the open scene. There is nothing to add or update."));
-                return;
-            }
+            IndexOperations();
+            operationsFoldout.contentContainer.style.flexDirection = FlexDirection.Column;
+            operationsFoldout.contentContainer.style.flexGrow = 1;
+            operationsFoldout.contentContainer.style.flexShrink = 1;
+            operationsFoldout.contentContainer.style.minHeight = 0;
+            operationsFoldout.contentContainer.style.minWidth = 0;
             var selectionBar = new VisualElement();
             selectionBar.style.flexDirection = FlexDirection.Row;
             selectionBar.style.alignItems = Align.Center;
             selectionBar.style.marginBottom = 4;
-            selectAllToggle = new Toggle("Select all changes");
-            selectAllToggle.tooltip = "Include every listed change. Clear the toggle to remove all changes; a mixed mark means only some are selected.";
+            selectAllToggle = new Toggle("Include all changes");
+            selectAllToggle.tooltip = "Include every planned change. Clear the toggle to omit all changes; a mixed mark means only some are included.";
             selectAllToggle.SetEnabled(!result.HasErrors);
             selectAllToggle.RegisterValueChangedCallback(evt =>
             {
                 SetAllOperationsSelected(evt.newValue);
             });
             selectionBar.Add(selectAllToggle);
+            buildGroupMenu = CreateBuildGroupMenu();
+            buildGroupMenu.style.marginLeft = 8;
+            selectionBar.Add(buildGroupMenu);
             operationsFoldout.Add(selectionBar);
 
+            hierarchyPane = new VisualElement();
+            hierarchyPane.style.flexDirection = FlexDirection.Column;
+            hierarchyPane.style.minWidth = 0;
+            hierarchyPane.style.minHeight = 0;
+            hierarchyPane.style.flexShrink = 1;
+            var hierarchyHeading = new Label("UI Hierarchy");
+            hierarchyHeading.style.unityFontStyleAndWeight = FontStyle.Bold;
+            hierarchyHeading.style.marginBottom = 3;
+            hierarchyPane.Add(hierarchyHeading);
+
             var toolbar = new Toolbar();
+            toolbar.style.flexShrink = 0;
             operationSearchField = new ToolbarSearchField();
             operationSearchField.style.flexGrow = 1;
-            operationSearchField.RegisterValueChangedCallback(evt => RefilterOperations(evt.newValue));
+            operationSearchField.RegisterValueChangedCallback(evt => RebuildHierarchyFilter(evt.newValue));
             toolbar.Add(operationSearchField);
-            operationsFoldout.Add(toolbar);
+            hierarchyPane.Add(toolbar);
 
-            BuildOperationRows(string.Empty);
-            operationDetail = new VisualElement();
-            operationList = new ListView(operationRows, 38, MakeOperationRow, BindOperationRow)
-            {
-                selectionType = SelectionType.Single,
-                horizontalScrollingEnabled = false,
-                virtualizationMethod = CollectionVirtualizationMethod.FixedHeight
-            };
-            operationList.style.height = Math.Min(240, Math.Max(76, operationRows.Count * 38));
-            operationList.style.flexShrink = 0;
-            operationList.selectionChanged += selected =>
-            {
-                selectedOperation = null;
-                foreach (object item in selected)
-                {
-                    UIWPlanRow row = item as UIWPlanRow;
-                    selectedOperation = row == null ? null : row.Operation;
-                    break;
-                }
-                RenderOperationDetail();
-            };
-            operationsFoldout.Add(operationList);
-                selectionSummary = new Label();
-            selectionSummary.style.marginTop = 6;
+            hierarchyHost = new VisualElement();
+            hierarchyHost.style.flexGrow = 1;
+            hierarchyHost.style.flexShrink = 1;
+            hierarchyHost.style.minHeight = 0;
+            hierarchyHost.style.minWidth = 0;
+            hierarchyPane.Add(hierarchyHost);
+
+            inspectorPane = new VisualElement();
+            inspectorPane.style.flexDirection = FlexDirection.Column;
+            inspectorPane.style.minWidth = 0;
+            inspectorPane.style.minHeight = 0;
+            inspectorPane.style.flexGrow = 1;
+            inspectorPane.style.flexShrink = 1;
+            var inspectorTitleRow = new VisualElement();
+            inspectorTitleRow.style.flexDirection = FlexDirection.Row;
+            inspectorTitleRow.style.alignItems = Align.Center;
+            inspectorTitleRow.style.marginBottom = 3;
+            var inspectorHeading = new Label("Inspector");
+            inspectorHeading.style.unityFontStyleAndWeight = FontStyle.Bold;
+            inspectorTitleRow.Add(inspectorHeading);
+            var readOnlyStatus = new Label("Read-only preview");
+            readOnlyStatus.style.marginLeft = 8;
+            readOnlyStatus.style.fontSize = 10;
+            readOnlyStatus.style.opacity = 0.68f;
+            inspectorTitleRow.Add(readOnlyStatus);
+            inspectorPane.Add(inspectorTitleRow);
+
+            inspectorScroll = new ScrollView(ScrollViewMode.Vertical);
+            inspectorScroll.style.flexGrow = 1;
+            inspectorScroll.style.flexShrink = 1;
+            inspectorScroll.style.minHeight = 0;
+            inspectorScroll.style.minWidth = 0;
+            inspectorScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+            inspectorScroll.contentContainer.style.minWidth = 0;
+            inspectorScroll.contentContainer.style.width = Length.Percent(100);
+            inspectorPane.Add(inspectorScroll);
+
+            selectionSummary = new Label();
+            selectionSummary.style.marginTop = 4;
+            selectionSummary.style.whiteSpace = WhiteSpace.Normal;
             operationsFoldout.Add(selectionSummary);
             selectionDependencyHelp = new HelpBox(string.Empty, HelpBoxMessageType.Warning);
             selectionDependencyHelp.style.display = DisplayStyle.None;
             operationsFoldout.Add(selectionDependencyHelp);
+            selectionSummary.style.flexShrink = 0;
+            selectionDependencyHelp.style.flexShrink = 0;
+
+            operationDetail = new VisualElement();
             operationDetail.style.flexDirection = FlexDirection.Column;
             operationDetail.style.alignItems = Align.Stretch;
-            operationDetail.style.alignSelf = Align.Stretch;
             operationDetail.style.flexGrow = 0;
-            operationDetail.style.flexShrink = 1;
+            operationDetail.style.flexShrink = 0;
             operationDetail.style.flexBasis = StyleKeyword.Auto;
             operationDetail.style.height = StyleKeyword.Auto;
             operationDetail.style.minWidth = 0;
             operationDetail.style.width = Length.Percent(100);
-            operationDetail.style.marginTop = 5;
-            operationDetail.style.marginBottom = 4;
-            operationDetail.style.paddingLeft = 8;
-            operationDetail.style.paddingRight = 8;
-            operationDetail.style.paddingTop = 7;
-            operationDetail.style.paddingBottom = 7;
-            operationDetail.style.borderTopWidth = 1;
-            operationDetail.style.borderLeftWidth = 1;
-            operationDetail.style.borderRightWidth = 1;
-            operationDetail.style.borderBottomWidth = 1;
-            operationDetail.style.borderTopColor = EditorGUIUtility.isProSkin
-                ? new Color(0.28f, 0.28f, 0.28f)
-                : new Color(0.72f, 0.72f, 0.72f);
-            operationDetail.style.borderLeftColor = EditorGUIUtility.isProSkin
-                ? new Color(0.34f, 0.34f, 0.34f)
-                : new Color(0.66f, 0.66f, 0.66f);
-            operationDetail.style.borderRightColor = operationDetail.style.borderLeftColor;
-            operationDetail.style.borderBottomColor = operationDetail.style.borderLeftColor;
-            operationDetail.style.backgroundColor = EditorGUIUtility.isProSkin
-                ? new Color(0.18f, 0.18f, 0.18f)
-                : new Color(0.94f, 0.94f, 0.94f);
-            operationsFoldout.Add(operationDetail);
+            inspectorScroll.Add(operationDetail);
+            bool initiallyStacked = operationsFoldout.resolvedStyle.width > 0 && operationsFoldout.resolvedStyle.width < 760;
+            BuildReviewSplit(initiallyStacked);
+            EnsureHierarchyList();
             RenderOperationDetail();
+            UpdateSelectionReview();
+        }
+
+        private void BuildReviewSplit(bool stacked)
+        {
+            if (reviewSplitInitialized && reviewSplitStacked == stacked) return;
+            reviewSplitStacked = stacked;
+            reviewSplitInitialized = true;
+            if (reviewSplitView != null) reviewSplitView.RemoveFromHierarchy();
+            hierarchyPane.RemoveFromHierarchy();
+            inspectorPane.RemoveFromHierarchy();
+
+            // The fixed pane uses a minimum only. No maximum is set, so users can drag it wider/taller.
+            // TwoPaneSplitView controls the fixed pane dimension; only its flexible pane gets flex-grow.
+            hierarchyPane.style.minWidth = stacked ? 0 : 260;
+            hierarchyPane.style.minHeight = stacked ? 140 : 0;
+            hierarchyPane.style.flexGrow = 0;
+            inspectorPane.style.minWidth = stacked ? 0 : 280;
+            inspectorPane.style.minHeight = stacked ? 140 : 0;
+            inspectorPane.style.flexGrow = 1;
+
+            reviewSplitView = new TwoPaneSplitView(
+                0,
+                stacked ? 200 : 340,
+                stacked ? TwoPaneSplitViewOrientation.Vertical : TwoPaneSplitViewOrientation.Horizontal)
+            {
+                viewDataKey = stacked
+                    ? "UIWeaver.DocumentBuilder.ReviewSplit.Stacked"
+                    : "UIWeaver.DocumentBuilder.ReviewSplit.SideBySide"
+            };
+            reviewSplitView.style.flexGrow = 1;
+            reviewSplitView.style.flexShrink = 1;
+            reviewSplitView.style.minHeight = stacked ? 280 : 0;
+            reviewSplitView.style.minWidth = 0;
+            reviewSplitView.Add(hierarchyPane);
+            reviewSplitView.Add(inspectorPane);
+            reviewSplitView.RegisterCallback<GeometryChangedEvent>(OnReviewSplitGeometryChanged);
+            operationsFoldout.contentContainer.Add(reviewSplitView);
+        }
+
+        private void OnReviewSplitGeometryChanged(GeometryChangedEvent evt)
+        {
+            if (reviewSplitView == null) return;
+            float width = evt.newRect.width;
+            // Hysteresis keeps the layout from switching repeatedly near the breakpoint while resizing.
+            if (!reviewSplitStacked && width < 800)
+                BuildReviewSplit(true);
+            else if (reviewSplitStacked && width > 840)
+                BuildReviewSplit(false);
+        }
+
+        private ToolbarMenu CreateBuildGroupMenu()
+        {
+            var menu = new ToolbarMenu { text = "Build groups" };
+            if (operationsByGroup.Count == 0)
+            {
+                menu.SetEnabled(false);
+                menu.tooltip = "This document has no named build groups.";
+                return menu;
+            }
+            menu.SetEnabled(!result.HasErrors);
+            foreach (KeyValuePair<string, List<UIWPlannedOperation>> pair in operationsByGroup)
+            {
+                string key = pair.Key;
+                string label = pair.Value.Count > 0 ? pair.Value[0].SelectionGroupLabel : key;
+                menu.menu.AppendAction(label, action =>
+                {
+                    List<UIWPlannedOperation> group;
+                    if (!operationsByGroup.TryGetValue(key, out group)) return;
+                    int selectedCount = 0;
+                    for (int i = 0; i < group.Count; i++) if (selectedOperationIds.Contains(group[i].Id)) selectedCount++;
+                    SetBuildGroupSelected(key, selectedCount != group.Count);
+                    hierarchyList?.Rebuild();
+                    UpdateSelectionReview();
+                }, action =>
+                {
+                    List<UIWPlannedOperation> group;
+                    if (!operationsByGroup.TryGetValue(key, out group)) return DropdownMenuAction.Status.Disabled;
+                    int selectedCount = 0;
+                    for (int i = 0; i < group.Count; i++) if (selectedOperationIds.Contains(group[i].Id)) selectedCount++;
+                    return selectedCount == group.Count ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal;
+                });
+            }
+            return menu;
+        }
+
+        private void RebuildHierarchyFilter(string query)
+        {
+            operationSearchQuery = query ?? string.Empty;
+            hierarchyBuilt = false;
+            hierarchyList = null;
+            hierarchyEntries = null;
+            hierarchyHost?.Clear();
+            EnsureHierarchyList();
             UpdateSelectionReview();
         }
 
@@ -1125,8 +1597,7 @@ namespace AZSoftStudio.UIWeaver.Editor
         {
             List<UIWPlannedOperation> group;
             if (!operationsByGroup.TryGetValue(groupKey, out group)) return;
-            for (int i = 0; i < group.Count; i++)
-                SetOperationSelected(group[i], selected);
+            SetOperationsSelected(group, selected);
         }
 
         private void BuildSelected()
@@ -1141,7 +1612,17 @@ namespace AZSoftStudio.UIWeaver.Editor
 
             Scene scene = SceneManager.GetActiveScene();
             var reviewedSelection = new HashSet<string>(selectedOperationIds, StringComparer.Ordinal);
-            UIWPreflightResult refreshed = UIWPreflight.Analyze(source, scene);
+            UIWPreflightResult refreshed;
+            try
+            {
+                refreshed = UIWPreflight.Analyze(source, scene);
+            }
+            catch (Exception exception)
+            {
+                if (buildActionHelp != null)
+                    buildActionHelp.text = "UIWeaver could not re-check the document before building (" + exception.GetType().Name + "). Analyze again and review the reported issue.";
+                return;
+            }
             bool stale = source.text != analyzedDocumentText || scene.path != analyzedScenePath ||
                 scene.handle != analyzedSceneHandle || !PlansMatch(result, refreshed);
             if (stale)
@@ -1171,7 +1652,15 @@ namespace AZSoftStudio.UIWeaver.Editor
             }
             List<UIWBuildStep> steps;
             string error;
-            if (!UIWBuildExecutor.TryCreateSteps(refreshed.Document, scene, selection, out steps, out error))
+            bool stepsCreated;
+            try { stepsCreated = UIWBuildExecutor.TryCreateSteps(refreshed.Document, scene, selection, out steps, out error); }
+            catch (Exception exception)
+            {
+                if (buildActionHelp != null)
+                    buildActionHelp.text = "UIWeaver could not prepare these scene changes (" + exception.GetType().Name + "). No scene changes were applied.";
+                return;
+            }
+            if (!stepsCreated)
             {
                 buildActionHelp.text = error;
                 return;
@@ -1199,12 +1688,22 @@ namespace AZSoftStudio.UIWeaver.Editor
             {
                 UIWPreflightDiagnostic a = left.Diagnostics[i];
                 UIWPreflightDiagnostic b = right.Diagnostics[i];
+                if (a == null || b == null)
+                {
+                    if (!ReferenceEquals(a, b)) return false;
+                    continue;
+                }
                 if (a.Code != b.Code || a.Location != b.Location || a.Message != b.Message || a.Severity != b.Severity) return false;
             }
             for (int i = 0; i < left.Operations.Count; i++)
             {
                 UIWPlannedOperation a = left.Operations[i];
                 UIWPlannedOperation b = right.Operations[i];
+                if (a == null || b == null)
+                {
+                    if (!ReferenceEquals(a, b)) return false;
+                    continue;
+                }
                 if (a.Id != b.Id || a.Kind != b.Kind || a.Summary != b.Summary || a.DependsOn.Count != b.DependsOn.Count) return false;
                 for (int d = 0; d < a.DependsOn.Count; d++)
                     if (a.DependsOn[d] != b.DependsOn[d]) return false;
@@ -1215,8 +1714,14 @@ namespace AZSoftStudio.UIWeaver.Editor
         private static bool IsSelectionValid(UIWPreflightResult plan, HashSet<string> selection, out string error)
         {
             error = null;
+            if (plan == null || selection == null)
+            {
+                error = "The reviewed plan is no longer available. Analyze the document again before building.";
+                return false;
+            }
             var known = new HashSet<string>(StringComparer.Ordinal);
-            for (int i = 0; i < plan.Operations.Count; i++) known.Add(plan.Operations[i].Id);
+            for (int i = 0; i < plan.Operations.Count; i++)
+                if (plan.Operations[i] != null && !string.IsNullOrEmpty(plan.Operations[i].Id)) known.Add(plan.Operations[i].Id);
             foreach (string selectedId in selection)
                 if (!known.Contains(selectedId))
                 {
@@ -1226,6 +1731,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             for (int i = 0; i < plan.Operations.Count; i++)
             {
                 UIWPlannedOperation operation = plan.Operations[i];
+                if (operation == null || string.IsNullOrEmpty(operation.Id)) continue;
                 if (!selection.Contains(operation.Id)) continue;
                 for (int d = 0; d < operation.DependsOn.Count; d++)
                     if (known.Contains(operation.DependsOn[d]) && !selection.Contains(operation.DependsOn[d]))
@@ -1242,9 +1748,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             if (result == null || result.HasErrors && selected) return;
             selectedOperationIds.Clear();
             if (selected)
-                for (int i = 0; i < result.Operations.Count; i++)
-                    SetOperationSelected(result.Operations[i], true);
-            operationList?.Rebuild();
+                SetOperationsSelected(result.Operations, true);
             UpdateSelectionReview();
         }
 
@@ -1254,10 +1758,25 @@ namespace AZSoftStudio.UIWeaver.Editor
             var pending = new Queue<UIWPlannedOperation>();
             var visited = new HashSet<string>(StringComparer.Ordinal);
             pending.Enqueue(operation);
+            ApplyOperationSelection(pending, visited, selected);
+        }
+
+        private void SetOperationsSelected(IList<UIWPlannedOperation> operations, bool selected)
+        {
+            if (operations == null || operations.Count == 0) return;
+            var pending = new Queue<UIWPlannedOperation>();
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < operations.Count; i++)
+                if (operations[i] != null) pending.Enqueue(operations[i]);
+            ApplyOperationSelection(pending, visited, selected);
+        }
+
+        private void ApplyOperationSelection(Queue<UIWPlannedOperation> pending, HashSet<string> visited, bool selected)
+        {
             while (pending.Count > 0)
             {
                 UIWPlannedOperation current = pending.Dequeue();
-                if (current == null || !visited.Add(current.Id)) continue;
+                if (current == null || string.IsNullOrEmpty(current.Id) || !visited.Add(current.Id)) continue;
                 if (selected)
                 {
                     selectedOperationIds.Add(current.Id);
@@ -1280,8 +1799,9 @@ namespace AZSoftStudio.UIWeaver.Editor
                         UIWPlannedOperation dependent = FindOperation(current.RequiredByOperationIds[i]);
                         if (dependent != null) pending.Enqueue(dependent);
                     }
-                    foreach (UIWPlannedOperation candidate in operationsById.Values)
-                        if (candidate.DependsOn.Contains(current.Id)) pending.Enqueue(candidate);
+                    List<UIWPlannedOperation> dependents;
+                    if (operationsByDependency.TryGetValue(current.Id, out dependents))
+                        for (int i = 0; i < dependents.Count; i++) pending.Enqueue(dependents[i]);
                     // If an owner is disabled, drop a prerequisite only when no other selected owner needs it.
                     for (int i = 0; i < current.DependsOn.Count; i++)
                     {
@@ -1297,8 +1817,10 @@ namespace AZSoftStudio.UIWeaver.Editor
             for (int i = 0; i < dependency.RequiredByOperationIds.Count; i++)
                 if (selectedOperationIds.Contains(dependency.RequiredByOperationIds[i])) return true;
             // Non-RequireComponent graph edges (Canvas, parent, EventSystem) also need to remain selected.
-            foreach (UIWPlannedOperation candidate in operationsById.Values)
-                if (selectedOperationIds.Contains(candidate.Id) && candidate.DependsOn.Contains(dependency.Id)) return true;
+            List<UIWPlannedOperation> dependents;
+            if (operationsByDependency.TryGetValue(dependency.Id, out dependents))
+                for (int i = 0; i < dependents.Count; i++)
+                    if (selectedOperationIds.Contains(dependents[i].Id)) return true;
             return false;
         }
 
@@ -1325,7 +1847,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             if (selectionSummary == null) return;
             int total = result == null ? 0 : result.Operations.Count;
             int selectedCount = result == null ? 0 : selectedOperationIds.Count;
-            selectionSummary.text = selectedCount + " of " + total + " changes selected. Checking a group includes all of its listed UI parts.";
+            selectionSummary.text = selectedCount + " of " + total + " changes included. Object toggles include nested UI parts; custom scripts can be selected separately.";
             if (selectAllToggle != null)
             {
                 selectAllToggle.SetValueWithoutNotify(total > 0 && selectedCount == total);
@@ -1379,6 +1901,9 @@ namespace AZSoftStudio.UIWeaver.Editor
                     ? "Include the required scene changes shown above before building."
                     : "Only checked changes will be applied. The scene will stay unsaved until you save it; use Unity Undo to reverse this build.";
             }
+            RecalculateHierarchySelectionStates();
+            hierarchyList?.Rebuild();
+            RenderOperationDetail();
         }
 
         private void RenderOperationDetail()
@@ -1387,127 +1912,113 @@ namespace AZSoftStudio.UIWeaver.Editor
             operationDetail.Clear();
             if (selectedOperation == null)
             {
-                var hint = new Label("Select a change to inspect its object, planned values, and required changes.");
-                hint.style.opacity = 0.75f;
+                var hint = new Label("Select a GameObject in the hierarchy to preview its planned setup.");
+                hint.style.opacity = 0.72f;
                 hint.style.whiteSpace = WhiteSpace.Normal;
-                hint.style.width = Length.Percent(100);
                 operationDetail.Add(hint);
                 return;
             }
 
             bool isElementOperation = selectedOperation.Id.StartsWith("element:", StringComparison.Ordinal);
             bool isConfiguredComponent = selectedOperation.Id.StartsWith("configured:", StringComparison.Ordinal);
-            string titleText = selectedOperation.DisplayLabel;
-            int colon = titleText.IndexOf(": ", StringComparison.Ordinal);
-            if (colon >= 0) titleText = titleText.Substring(colon + 2);
-            var title = new Label(titleText);
-            title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.fontSize = 14;
-            title.style.marginTop = 2;
-            title.style.whiteSpace = WhiteSpace.Normal;
-            title.style.flexShrink = 1;
-            title.style.width = Length.Percent(100);
-            operationDetail.Add(title);
-
-            var summary = new Label(GetFriendlyOperationAction(selectedOperation) + " · " + GetInspectorSummary(selectedOperation, isConfiguredComponent));
-            summary.style.opacity = 0.78f;
-            summary.style.whiteSpace = WhiteSpace.Normal;
-            summary.style.minWidth = 0;
-            summary.style.width = Length.Percent(100);
-            summary.style.marginBottom = 3;
-            operationDetail.Add(summary);
-
-            AddInspectorSection("GameObject");
             UIWElement targetElement = FindDocumentElement(selectedOperation.TargetId);
-            AddInspectorRow("Name", targetElement == null ? GetTargetName(selectedOperation) : ElementName(targetElement));
-            if (isElementOperation && targetElement != null)
-                AddInspectorRow("UI element", targetElement.type);
-            else if (isConfiguredComponent)
-                AddInspectorRow("Component", FindConfiguredComponentName(selectedOperation));
-            else if (selectedOperation.Id.StartsWith("requirecomponent:", StringComparison.Ordinal))
-                AddInspectorRow("Component", GetRequiredComponentName(selectedOperation));
+            string targetName = targetElement == null ? GetTargetName(selectedOperation) : ElementName(targetElement);
+            AddInspectorComponentHeader(targetName, typeof(GameObject));
+            AddInspectorRow("Change", GetFriendlyOperationAction(selectedOperation));
 
             if (isElementOperation && targetElement != null)
             {
-                AddInspectorSection("Rect Transform");
-                AddInspectorRow("Parent", GetDocumentObjectName(targetElement.parentId));
-                AddInspectorRow("Position", FormatInspectorNumber(targetElement.positionX) + ", " + FormatInspectorNumber(targetElement.positionY) + " canvas units");
-                AddInspectorRow("Size", FormatInspectorNumber(targetElement.width) + " × " + FormatInspectorNumber(targetElement.height) + " canvas units");
-                AddInspectorRow("Anchors", "Center");
-                AddInspectorRow("Pivot", "Center");
-                AddInspectorSection("Appearance");
-                AddInspectorRow("Color", FormatInspectorColor(targetElement.color));
+                AddInspectorComponentHeader("Rect Transform", typeof(RectTransform));
+                string parentName = string.IsNullOrEmpty(targetElement.parentId)
+                    ? "UIW_Canvas"
+                    : GetDocumentObjectName(targetElement.parentId);
+                AddInspectorRow("Parent", parentName);
+                AddInspectorRow("Anchored Position", FormatInspectorNumber(targetElement.positionX) + ", " + FormatInspectorNumber(targetElement.positionY));
+                AddInspectorRow("Size Delta", FormatInspectorNumber(targetElement.width) + " × " + FormatInspectorNumber(targetElement.height));
+                AddInspectorRow("Anchors", "Min (0.5, 0.5)   Max (0.5, 0.5)");
+                AddInspectorRow("Pivot", "(0.5, 0.5)");
 
                 if (targetElement.type == "Text")
                 {
-                    AddInspectorSection("Text");
-                    AddInspectorRow("Content", string.IsNullOrEmpty(targetElement.text) ? "(empty)" : targetElement.text);
+                    AddInspectorComponentHeader("Text", typeof(UnityEngine.UI.Text));
+                    if (!string.IsNullOrEmpty(targetElement.text)) AddInspectorRow("Text", targetElement.text);
                     AddInspectorRow("Font size", targetElement.fontSize.ToString());
+                    AddInspectorColorRow("Color", targetElement.color);
+                    AddInspectorComponentHeader("Canvas Renderer", typeof(CanvasRenderer));
                 }
                 else if (targetElement.type == "Button")
                 {
-                    AddInspectorSection("Button");
-                    AddInspectorRow("Label", string.IsNullOrEmpty(targetElement.text) ? "Icon button · no text label" : targetElement.text);
+                    AddInspectorComponentHeader("Image", typeof(UnityEngine.UI.Image));
+                    AddInspectorColorRow("Color", targetElement.color);
+                    AddInspectorComponentHeader("Button", typeof(UnityEngine.UI.Button));
+                    AddInspectorRow("Label", string.IsNullOrEmpty(targetElement.text) ? "None" : targetElement.text);
+                    AddInspectorRow("On Click", "UnityEvent listeners: none declared");
+                    AddInspectorComponentHeader("Canvas Renderer", typeof(CanvasRenderer));
                 }
                 else if (targetElement.type == "Image")
                 {
-                    AddInspectorSection("Image");
-                    AddInspectorRow("Sprite asset", targetElement.spritePath);
+                    AddInspectorComponentHeader("Image", typeof(UnityEngine.UI.Image));
+                    AddInspectorAssetRow("Source Image", targetElement.spritePath);
+                    AddInspectorColorRow("Color", targetElement.color);
+                    AddInspectorComponentHeader("Canvas Renderer", typeof(CanvasRenderer));
                 }
+                AddConfiguredComponentPreviews(targetElement);
+                AddRequiredComponentPreviews(targetElement.id);
             }
             else if (result != null && result.Document != null && result.Document.canvas != null && selectedOperation.TargetId == result.Document.canvas.id)
             {
-                AddInspectorSection("Canvas");
+                AddInspectorComponentHeader("Rect Transform", typeof(RectTransform));
+                AddInspectorRow("Size", "Follows Canvas");
+                AddInspectorComponentHeader("Canvas", typeof(Canvas));
                 AddInspectorRow("Render mode", "Screen Space Overlay");
+                AddInspectorComponentHeader("Canvas Scaler", typeof(UnityEngine.UI.CanvasScaler));
                 AddInspectorRow("Scale mode", "Scale With Screen Size");
                 AddInspectorRow("Reference resolution", result.Document.canvas.referenceWidth + " × " + result.Document.canvas.referenceHeight);
+                AddInspectorRow("Match Width or Height", "0.5");
+                AddInspectorComponentHeader("Graphic Raycaster", typeof(UnityEngine.UI.GraphicRaycaster));
+            }
+            else if (isConfiguredComponent)
+            {
+                AddInspectorComponentHeader(FindConfiguredComponentName(selectedOperation), typeof(MonoBehaviour));
+            }
+            else if (selectedOperation.Id.StartsWith("requirecomponent:", StringComparison.Ordinal))
+            {
+                AddInspectorComponentHeader(GetRequiredComponentName(selectedOperation), typeof(Component));
+                if (!string.IsNullOrWhiteSpace(selectedOperation.DependencyReason))
+                    AddInspectorRow("Required by", selectedOperation.DependencyReason);
             }
 
-            List<UIWScriptField> configuredFields = FindConfiguredFields(selectedOperation);
-            if (configuredFields != null && configuredFields.Count > 0)
+            var dependencyOperations = new List<UIWPlannedOperation>(selectedOperation.DependsOn.Count);
+            for (int i = 0; i < selectedOperation.DependsOn.Count; i++)
             {
-                selectedDetailFields = configuredFields;
-                var properties = new Foldout
-                {
-                    text = FindConfiguredComponentName(selectedOperation) + " · Properties (" + configuredFields.Count + ")",
-                    value = configuredFields.Count <= 8
-                };
-                var propertyList = new ListView(configuredFields, 40, MakePropertyDetailRow, BindPropertyDetailRow)
-                {
-                    selectionType = SelectionType.None,
-                    horizontalScrollingEnabled = false,
-                    virtualizationMethod = CollectionVirtualizationMethod.FixedHeight
-                };
-                propertyList.style.minWidth = 0;
-                propertyList.style.width = Length.Percent(100);
-                propertyList.style.flexShrink = 1;
-                propertyList.style.height = Math.Min(240, Math.Max(40, configuredFields.Count * 40));
-                properties.Add(propertyList);
-                operationDetail.Add(properties);
+                UIWPlannedOperation dependency = FindOperation(selectedOperation.DependsOn[i]);
+                if (dependency != null) dependencyOperations.Add(dependency);
             }
-
-            if (selectedOperation.DependsOn.Count > 0)
+            if (dependencyOperations.Count > 0)
             {
-                AddInspectorSection("Required changes");
-                for (int i = 0; i < selectedOperation.DependsOn.Count; i++)
+                Foldout requiredChanges = AddInspectorIconFoldout("Required changes (" + dependencyOperations.Count + ")", typeof(Component));
+                for (int i = 0; i < dependencyOperations.Count; i++)
                 {
-                    string dependencyId = selectedOperation.DependsOn[i];
-                    UIWPlannedOperation dependency = FindOperation(dependencyId);
-                    if (dependency == null) continue;
+                    UIWPlannedOperation dependency = dependencyOperations[i];
                     string reason;
-                    selectedOperation.DependencyReasons.TryGetValue(dependencyId, out reason);
-                    AddRelatedOperation(dependency, reason, "Open the required change details.");
+                    selectedOperation.DependencyReasons.TryGetValue(dependency.Id, out reason);
+                    AddRelatedOperation(dependency, reason, "Open the required change details.", requiredChanges);
                 }
             }
             if (selectedOperation.RequiredByOperationIds.Count > 0)
             {
-                AddInspectorSection("Used by");
+                var dependents = new List<UIWPlannedOperation>();
                 for (int i = 0; i < selectedOperation.RequiredByOperationIds.Count; i++)
                 {
                     string ownerId = selectedOperation.RequiredByOperationIds[i];
                     UIWPlannedOperation owner = FindOperation(ownerId);
-                    if (owner == null) continue;
-                    AddRelatedOperation(owner, "This change needs the component shown above.", "Open the change that uses this component.");
+                    if (owner != null) dependents.Add(owner);
+                }
+                if (dependents.Count > 0)
+                {
+                    Foldout usedBy = AddInspectorIconFoldout("Used by (" + dependents.Count + ")", typeof(Component));
+                    for (int i = 0; i < dependents.Count; i++)
+                        AddRelatedOperation(dependents[i], "This change needs the component shown above.", "Open the change that uses this component.", usedBy);
                 }
             }
 
@@ -1527,6 +2038,196 @@ namespace AZSoftStudio.UIWeaver.Editor
             operationDetail.Add(technicalDetailsFoldout);
         }
 
+        private void AddInspectorComponentHeader(string label, System.Type componentType)
+        {
+            var header = new VisualElement();
+            header.style.flexDirection = FlexDirection.Row;
+            header.style.alignItems = Align.Center;
+            header.style.minWidth = 0;
+            header.style.marginTop = 5;
+            header.style.marginBottom = 2;
+            header.style.paddingLeft = 5;
+            header.style.paddingRight = 5;
+            header.style.paddingTop = 3;
+            header.style.paddingBottom = 3;
+            header.style.borderTopWidth = 1;
+            header.style.borderLeftWidth = 1;
+            header.style.borderRightWidth = 1;
+            header.style.borderBottomWidth = 1;
+            Color edge = EditorGUIUtility.isProSkin ? new Color(0.12f, 0.12f, 0.12f) : new Color(0.60f, 0.60f, 0.60f);
+            header.style.borderTopColor = edge;
+            header.style.borderLeftColor = edge;
+            header.style.borderRightColor = edge;
+            header.style.borderBottomColor = edge;
+            header.style.backgroundColor = EditorGUIUtility.isProSkin
+                ? new Color(0.25f, 0.25f, 0.25f)
+                : new Color(0.82f, 0.82f, 0.82f);
+            var icon = new Image();
+            icon.style.width = 16;
+            icon.style.height = 16;
+            icon.style.marginRight = 5;
+            if (componentType != null) icon.image = GetInspectorTypeIcon(componentType);
+            header.Add(icon);
+            var title = new Label(label);
+            title.style.unityFontStyleAndWeight = FontStyle.Bold;
+            title.style.fontSize = 12;
+            title.style.minWidth = 0;
+            title.style.flexGrow = 1;
+            title.style.whiteSpace = WhiteSpace.Normal;
+            header.Add(title);
+            operationDetail.Add(header);
+        }
+
+        private void AddConfiguredComponentPreviews(UIWElement element)
+        {
+            bool hasScripts = element.scripts != null && element.scripts.Count > 0;
+            bool hasComponents = element.components != null && element.components.Count > 0;
+            if (!hasScripts && !hasComponents) return;
+            AddInspectorSection("Components");
+            AddConfiguredComponentRows(element, element.scripts, "script");
+            AddConfiguredComponentRows(element, element.components, "component");
+        }
+
+        private void AddConfiguredComponentRows(UIWElement element, List<UIWComponentConfig> configs, string listName)
+        {
+            if (configs == null) return;
+            for (int i = 0; i < configs.Count; i++)
+            {
+                UIWComponentConfig config = configs[i];
+                if (config == null || string.IsNullOrWhiteSpace(config.className)) continue;
+                string operationId = "configured:" + element.id + ":" + listName + ":" + config.className;
+                UIWPlannedOperation operation = FindOperation(operationId);
+                var row = new VisualElement();
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.minWidth = 0;
+                row.style.paddingTop = 2;
+                row.style.paddingBottom = 2;
+
+                var include = new Toggle();
+                include.style.marginLeft = 0;
+                include.style.marginRight = 3;
+                include.SetValueWithoutNotify(operation != null && selectedOperationIds.Contains(operation.Id));
+                include.SetEnabled(operation != null && !result.HasErrors);
+                include.tooltip = "Include this compiled component operation. Its custom Inspector and fields are not previewed here.";
+                include.RegisterValueChangedCallback(evt =>
+                {
+                    if (operation == null) return;
+                    SetOperationSelected(operation, evt.newValue);
+                    UpdateSelectionReview();
+                });
+                row.Add(include);
+
+                System.Type componentType;
+                string resolveError;
+                bool resolved = UIWScriptBinder.TryResolveComponentType(config.className, out componentType, out resolveError);
+                if (resolved && IsBuiltInUguiPreview(componentType))
+                {
+                    AddInspectorComponentHeader(ShortTypeName(config.className), componentType);
+                    continue;
+                }
+                Texture iconTexture = resolved
+                    ? GetInspectorTypeIcon(componentType)
+                    : EditorGUIUtility.IconContent("console.warnicon.sml").image;
+                var icon = new Image { image = iconTexture };
+                icon.style.width = 16;
+                icon.style.height = 16;
+                icon.style.marginRight = 5;
+                row.Add(icon);
+
+                var name = new Label(ShortTypeName(config.className));
+                name.style.flexGrow = 1;
+                name.style.flexShrink = 1;
+                name.style.minWidth = 0;
+                name.style.whiteSpace = WhiteSpace.NoWrap;
+                name.style.textOverflow = TextOverflow.Ellipsis;
+                row.Add(name);
+                row.tooltip = "Compiled component on " + ElementName(element) + ". Custom Inspector UI is not included in this read-only preview.";
+                operationDetail.Add(row);
+            }
+        }
+
+        private static bool IsBuiltInUguiPreview(System.Type componentType)
+        {
+            if (componentType == null) return false;
+            if (componentType == typeof(UnityEngine.Canvas) || componentType == typeof(RectTransform) ||
+                componentType == typeof(CanvasRenderer)) return true;
+            return string.Equals(componentType.Namespace, "UnityEngine.UI", StringComparison.Ordinal);
+        }
+
+        private void AddRequiredComponentPreviews(string elementId)
+        {
+            if (result == null) return;
+            List<UIWPlannedOperation> targetOperations;
+            if (!operationsByTarget.TryGetValue(elementId, out targetOperations)) return;
+            var requiredOperations = new List<UIWPlannedOperation>();
+            for (int i = 0; i < targetOperations.Count; i++)
+            {
+                UIWPlannedOperation operation = targetOperations[i];
+                if (operation.Kind == "Unity dependency") requiredOperations.Add(operation);
+            }
+            if (requiredOperations.Count == 0) return;
+
+            Foldout requiredComponents = AddInspectorIconFoldout("Required components (" + requiredOperations.Count + ")", typeof(Component));
+            for (int i = 0; i < requiredOperations.Count; i++)
+                AddRequiredComponentRow(requiredOperations[i], requiredComponents);
+        }
+
+        private void AddRequiredComponentRow(UIWPlannedOperation operation, Foldout parent)
+        {
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.Center;
+            row.style.minWidth = 0;
+            System.Type requiredType = ResolveRequiredComponentType(operation);
+            var icon = new Image { image = requiredType == null ? GetInspectorTypeIcon(typeof(Component)) : GetInspectorTypeIcon(requiredType) };
+            icon.style.width = 16;
+            icon.style.height = 16;
+            icon.style.marginRight = 5;
+            row.Add(icon);
+            var name = new Label("Required: " + GetRequiredComponentName(operation));
+            name.style.flexGrow = 1;
+            name.style.flexShrink = 1;
+            name.style.minWidth = 0;
+            name.style.whiteSpace = WhiteSpace.Normal;
+            row.Add(name);
+            var state = new Label(selectedOperationIds.Contains(operation.Id) ? "Included" : "Not included");
+            state.style.fontSize = 10;
+            state.style.opacity = 0.72f;
+            row.Add(state);
+            row.tooltip = operation.DependencyReason ?? "Required by another selected component.";
+            parent.Add(row);
+            if (!string.IsNullOrWhiteSpace(operation.DependencyReason))
+            {
+                var reason = new Label(operation.DependencyReason);
+                reason.style.whiteSpace = WhiteSpace.Normal;
+                reason.style.marginLeft = 21;
+                reason.style.opacity = 0.75f;
+                parent.Add(reason);
+            }
+        }
+
+        private Foldout AddInspectorIconFoldout(string title, System.Type iconType)
+        {
+            var foldout = new Foldout { text = title, value = false };
+            foldout.style.minWidth = 0;
+            foldout.style.marginTop = 4;
+            foldout.contentContainer.style.minWidth = 0;
+            foldout.tooltip = "Expand to view related component changes.";
+            Toggle header = foldout.Q<Toggle>(className: Foldout.toggleUssClassName);
+            if (header != null)
+            {
+                var icon = new Image { image = GetInspectorTypeIcon(iconType) };
+                icon.style.width = 16;
+                icon.style.height = 16;
+                icon.style.marginRight = 4;
+                icon.pickingMode = PickingMode.Ignore;
+                header.Insert(Math.Min(1, header.childCount), icon);
+            }
+            operationDetail.Add(foldout);
+            return foldout;
+        }
+
         private void AddInspectorSection(string title)
         {
             var heading = new Label(title);
@@ -1538,25 +2239,6 @@ namespace AZSoftStudio.UIWeaver.Editor
             heading.style.borderTopWidth = 1;
             heading.style.borderTopColor = EditorGUIUtility.isProSkin ? new Color(0.28f, 0.28f, 0.28f) : new Color(0.72f, 0.72f, 0.72f);
             operationDetail.Add(heading);
-        }
-
-        private string GetInspectorSummary(UIWPlannedOperation operation, bool configuredComponent)
-        {
-            if (configuredComponent)
-                return "Configures the " + FindConfiguredComponentName(operation) + " component on this GameObject.";
-            if (operation != null && operation.Id.StartsWith("element:", StringComparison.Ordinal))
-            {
-                UIWElement element = FindDocumentElement(operation.TargetId);
-                string verb = operation.Kind == "Add" ? "Creates" : "Updates";
-                if (element != null && element.type == "Node")
-                    return verb + " this UI GameObject under its parent. Attached components appear as separate changes.";
-                return verb + " this " + (element == null ? "UI" : element.type) + " GameObject under its parent, using the layout and values below.";
-            }
-            if (operation != null && operation.Id.StartsWith("canvas:", StringComparison.Ordinal))
-                return operation.Kind == "Add" ? "Creates the Canvas that holds this UI." : "Updates the Canvas used by this UI.";
-            if (operation != null && operation.Kind == "Unity dependency")
-                return "Unity adds this required component when the related component is attached.";
-            return operation == null ? string.Empty : operation.DisplaySummary;
         }
 
         private VisualElement MakePropertyDetailRow()
@@ -1597,6 +2279,7 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         private void AddInspectorRow(string labelText, string valueText)
         {
+            if (string.IsNullOrWhiteSpace(valueText)) return;
             var row = new VisualElement();
             row.style.flexDirection = FlexDirection.Row;
             row.style.alignItems = Align.FlexStart;
@@ -1606,23 +2289,243 @@ namespace AZSoftStudio.UIWeaver.Editor
             row.style.width = Length.Percent(100);
 
             var label = new Label(labelText);
-            label.style.width = 112;
-            label.style.minWidth = 80;
-            label.style.flexShrink = 0;
+            label.style.width = Length.Percent(38);
+            label.style.minWidth = 76;
+            label.style.flexShrink = 1;
+            label.style.marginTop = 3;
             label.style.opacity = 0.72f;
             label.style.whiteSpace = WhiteSpace.Normal;
             row.Add(label);
 
-            var value = new Label(string.IsNullOrEmpty(valueText) ? "(not set)" : valueText);
+            var field = new VisualElement();
+            field.style.flexDirection = FlexDirection.Row;
+            field.style.alignItems = Align.FlexStart;
+            field.style.flexGrow = 1;
+            field.style.flexShrink = 1;
+            field.style.minWidth = 0;
+            field.style.marginBottom = 2;
+            field.style.paddingLeft = 4;
+            field.style.paddingRight = 4;
+            field.style.paddingTop = 2;
+            field.style.paddingBottom = 2;
+            field.style.borderTopWidth = 1;
+            field.style.borderLeftWidth = 1;
+            field.style.borderRightWidth = 1;
+            field.style.borderBottomWidth = 1;
+            Color fieldEdge = EditorGUIUtility.isProSkin ? new Color(0.12f, 0.12f, 0.12f) : new Color(0.64f, 0.64f, 0.64f);
+            field.style.borderTopColor = fieldEdge;
+            field.style.borderLeftColor = fieldEdge;
+            field.style.borderRightColor = fieldEdge;
+            field.style.borderBottomColor = fieldEdge;
+            field.style.backgroundColor = EditorGUIUtility.isProSkin
+                ? new Color(0.16f, 0.16f, 0.16f)
+                : new Color(0.96f, 0.96f, 0.96f);
+            var value = new Label(valueText);
             value.style.flexGrow = 1;
             value.style.flexShrink = 1;
             value.style.minWidth = 0;
             value.style.whiteSpace = WhiteSpace.Normal;
-            row.Add(value);
+            field.Add(value);
+            row.Add(field);
             operationDetail.Add(row);
         }
 
-        private void AddRelatedOperation(UIWPlannedOperation related, string reason, string tooltip)
+        private void AddInspectorAssetRow(string labelText, string assetPath)
+        {
+            if (string.IsNullOrWhiteSpace(assetPath))
+            {
+                AddInspectorRow(labelText, "None");
+                return;
+            }
+
+            Sprite sprite = null;
+            try { sprite = AssetDatabase.LoadAssetAtPath<Sprite>(assetPath); }
+            catch (Exception) { /* Report this reference as unavailable; keep rendering the rest of the Inspector. */ }
+            if (sprite == null)
+            {
+                AddInspectorRow(labelText, "Unavailable as Sprite · " + assetPath);
+                return;
+            }
+
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.FlexStart;
+            row.style.marginTop = 1;
+            row.style.marginBottom = 1;
+            row.style.minWidth = 0;
+            row.style.width = Length.Percent(100);
+
+            var label = new Label(labelText);
+            label.style.width = Length.Percent(38);
+            label.style.minWidth = 76;
+            label.style.flexShrink = 1;
+            label.style.marginTop = 3;
+            label.style.opacity = 0.72f;
+            label.style.whiteSpace = WhiteSpace.Normal;
+            row.Add(label);
+
+            string selectedPath = assetPath;
+            var assetButton = new UnityEngine.UIElements.Button(() =>
+            {
+                try
+                {
+                    Sprite currentSprite = AssetDatabase.LoadAssetAtPath<Sprite>(selectedPath);
+                    if (currentSprite == null) return;
+                    Selection.activeObject = currentSprite;
+                    EditorGUIUtility.PingObject(currentSprite);
+                }
+                catch (Exception)
+                {
+                    // A reimport/deletion between analysis and click should not break the window.
+                }
+            });
+            assetButton.style.flexDirection = FlexDirection.Row;
+            assetButton.style.alignItems = Align.Center;
+            assetButton.style.justifyContent = Justify.FlexStart;
+            assetButton.style.flexGrow = 1;
+            assetButton.style.flexShrink = 1;
+            assetButton.style.minWidth = 0;
+            assetButton.style.unityTextAlign = TextAnchor.MiddleLeft;
+            assetButton.tooltip = "Select and ping in the Project window\n" + assetPath + "\nIf this reference becomes unavailable, analyze the document again.";
+            Texture spriteThumbnail = null;
+            try { spriteThumbnail = AssetPreview.GetMiniThumbnail(sprite); }
+            catch (Exception) { /* Fall back to Unity's type icon below. */ }
+            if (spriteThumbnail == null)
+            {
+                try { spriteThumbnail = EditorGUIUtility.ObjectContent(sprite, typeof(Sprite)).image; }
+                catch (Exception) { /* A missing icon is preferable to a broken Inspector. */ }
+            }
+            var thumbnail = new Image { image = spriteThumbnail };
+            thumbnail.style.width = 16;
+            thumbnail.style.height = 16;
+            thumbnail.style.marginRight = 5;
+            thumbnail.pickingMode = PickingMode.Ignore;
+            assetButton.Add(thumbnail);
+            var assetName = new Label(sprite.name);
+            assetName.style.flexGrow = 1;
+            assetName.style.flexShrink = 1;
+            assetName.style.minWidth = 0;
+            assetName.style.whiteSpace = WhiteSpace.Normal;
+            assetName.pickingMode = PickingMode.Ignore;
+            assetButton.Add(assetName);
+            row.Add(assetButton);
+            operationDetail.Add(row);
+        }
+
+        private void AddInspectorColorRow(string labelText, float[] values)
+        {
+            if (values == null || values.Length < 4)
+            {
+                AddInspectorRow(labelText, "(not set)");
+                return;
+            }
+
+            // Preserve HDR values in the numeric readout; clamp only the swatch because the UI
+            // Toolkit color preview is an SDR display.
+            var swatch = new Color(Mathf.Clamp01(values[0]), Mathf.Clamp01(values[1]), Mathf.Clamp01(values[2]), Mathf.Clamp01(values[3]));
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.alignItems = Align.FlexStart;
+            row.style.marginTop = 1;
+            row.style.marginBottom = 1;
+            row.style.minWidth = 0;
+            row.style.width = Length.Percent(100);
+            var label = new Label(labelText);
+            label.style.width = Length.Percent(38);
+            label.style.minWidth = 76;
+            label.style.flexShrink = 1;
+            label.style.marginTop = 3;
+            label.style.opacity = 0.72f;
+            label.style.whiteSpace = WhiteSpace.Normal;
+            row.Add(label);
+
+            var field = MakeInspectorValueField();
+            field.style.flexDirection = FlexDirection.Row;
+            field.style.alignItems = Align.Center;
+            var chip = new VisualElement();
+            chip.style.width = 22;
+            chip.style.height = 16;
+            chip.style.flexShrink = 0;
+            chip.style.marginRight = 6;
+            chip.style.borderTopWidth = 1;
+            chip.style.borderBottomWidth = 1;
+            chip.style.borderLeftWidth = 1;
+            chip.style.borderRightWidth = 1;
+            chip.style.borderTopColor = EditorGUIUtility.isProSkin ? new Color(0.06f, 0.06f, 0.06f) : new Color(0.45f, 0.45f, 0.45f);
+            chip.style.borderBottomColor = chip.style.borderTopColor;
+            chip.style.borderLeftColor = chip.style.borderTopColor;
+            chip.style.borderRightColor = chip.style.borderTopColor;
+            chip.style.backgroundColor = swatch;
+            chip.tooltip = "Color preview (swatch is clamped for display; numeric values preserve HDR).";
+            field.Add(chip);
+            var value = new Label(FormatInspectorColor(values));
+            value.style.flexGrow = 1;
+            value.style.flexShrink = 1;
+            value.style.minWidth = 0;
+            value.style.whiteSpace = WhiteSpace.Normal;
+            field.Add(value);
+            row.Add(field);
+            operationDetail.Add(row);
+        }
+
+        private VisualElement MakeInspectorValueField()
+        {
+            var field = new VisualElement();
+            field.style.flexDirection = FlexDirection.Row;
+            field.style.alignItems = Align.FlexStart;
+            field.style.flexGrow = 1;
+            field.style.flexShrink = 1;
+            field.style.minWidth = 0;
+            field.style.marginBottom = 2;
+            field.style.paddingLeft = 4;
+            field.style.paddingRight = 4;
+            field.style.paddingTop = 2;
+            field.style.paddingBottom = 2;
+            field.style.borderTopWidth = 1;
+            field.style.borderLeftWidth = 1;
+            field.style.borderRightWidth = 1;
+            field.style.borderBottomWidth = 1;
+            Color fieldEdge = EditorGUIUtility.isProSkin ? new Color(0.12f, 0.12f, 0.12f) : new Color(0.64f, 0.64f, 0.64f);
+            field.style.borderTopColor = fieldEdge;
+            field.style.borderLeftColor = fieldEdge;
+            field.style.borderRightColor = fieldEdge;
+            field.style.borderBottomColor = fieldEdge;
+            field.style.backgroundColor = EditorGUIUtility.isProSkin ? new Color(0.16f, 0.16f, 0.16f) : new Color(0.96f, 0.96f, 0.96f);
+            return field;
+        }
+
+        private static Texture GetInspectorTypeIcon(System.Type type)
+        {
+            try
+            {
+                if (type == null || type == typeof(Component)) return EditorGUIUtility.IconContent("cs Script Icon").image;
+                Texture icon = AssetPreview.GetMiniTypeThumbnail(type);
+                if (icon == null) icon = EditorGUIUtility.ObjectContent(null, type).image;
+                if (icon == null || (type != typeof(GameObject) && type != typeof(RectTransform) && icon == EditorGUIUtility.ObjectContent(null, typeof(Component)).image))
+                    icon = EditorGUIUtility.IconContent("cs Script Icon").image;
+                return icon;
+            }
+            catch (Exception)
+            {
+                return EditorGUIUtility.IconContent("cs Script Icon").image;
+            }
+        }
+
+        private static System.Type ResolveRequiredComponentType(UIWPlannedOperation operation)
+        {
+            if (operation == null || string.IsNullOrEmpty(operation.Id)) return null;
+            int separator = operation.Id.LastIndexOf(':');
+            if (separator < 0 || separator == operation.Id.Length - 1) return null;
+            try
+            {
+                System.Type type;
+                string error;
+                return UIWScriptBinder.TryResolveComponentType(operation.Id.Substring(separator + 1), out type, out error) ? type : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        private void AddRelatedOperation(UIWPlannedOperation related, string reason, string tooltip, VisualElement parent = null)
         {
             var item = new VisualElement();
             item.style.flexDirection = FlexDirection.Column;
@@ -1651,7 +2554,7 @@ namespace AZSoftStudio.UIWeaver.Editor
                 explanation.style.opacity = 0.8f;
                 item.Add(explanation);
             }
-            operationDetail.Add(item);
+            (parent ?? operationDetail).Add(item);
         }
 
         private UIWElement FindDocumentElement(string id)
@@ -1718,6 +2621,7 @@ namespace AZSoftStudio.UIWeaver.Editor
         private static string GetFriendlyOperationAction(UIWPlannedOperation operation)
         {
             if (operation == null) return "Change";
+            if (string.IsNullOrEmpty(operation.Kind)) return "Review change";
             if (operation.Kind == "Unity dependency") return "Add automatically (required)";
             if (operation.Kind == "Add component") return "Add component";
             if (operation.Kind == "Update component") return "Update component";
@@ -1771,7 +2675,9 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         private static string ElementName(UIWElement element)
         {
-            return element == null ? "(unnamed)" : string.IsNullOrWhiteSpace(element.name) ? element.type : element.name;
+            if (element == null) return "(unnamed)";
+            if (!string.IsNullOrWhiteSpace(element.name)) return element.name;
+            return string.IsNullOrWhiteSpace(element.type) ? "(unnamed)" : element.type;
         }
 
         private static string FormatInspectorNumber(float value)
@@ -1796,24 +2702,21 @@ namespace AZSoftStudio.UIWeaver.Editor
         {
             UIWElement element = operation == null ? null : FindDocumentElement(operation.TargetId);
             if (element != null) return string.IsNullOrWhiteSpace(element.name) ? element.type : element.name + " (" + element.type + ")";
-            return operation.TargetId == (result == null || result.Document == null ? string.Empty : result.Document.canvas.id)
+            return operation != null && operation.TargetId == (result == null || result.Document == null || result.Document.canvas == null ? string.Empty : result.Document.canvas.id)
                 ? "Canvas" : "Scene input setup";
         }
 
         private void FocusOperation(string id)
         {
             UIWPlannedOperation target = FindOperation(id);
-            if (target == null || operationList == null) return;
+            if (target == null || hierarchyList == null || hierarchyEntries == null) return;
             operationSearchQuery = string.Empty;
             operationSearchField?.SetValueWithoutNotify(string.Empty);
-            if (!string.IsNullOrWhiteSpace(target.SelectionGroupKey)) expandedGroupKeys.Add(target.SelectionGroupKey);
-            BuildOperationRows(operationSearchQuery);
-            operationList.Rebuild();
-            operationList.style.height = Math.Min(240, Math.Max(76, operationRows.Count * 38));
-            for (int i = 0; i < operationRows.Count; i++)
+            RebuildHierarchyFilter(string.Empty);
+            for (int i = 0; i < hierarchyEntries.Count; i++)
             {
-                if (operationRows[i].Operation != target) continue;
-                operationList.SetSelection(i);
+                if (hierarchyEntries[i].Id != target.TargetId) continue;
+                hierarchyList?.SetSelectionById(hierarchyEntries[i].TreeId);
                 selectedOperation = target;
                 RenderOperationDetail();
                 return;
@@ -1923,6 +2826,7 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         private void CopyDiagnostic(UIWPreflightDiagnostic diagnostic)
         {
+            if (diagnostic == null) return;
             EditorGUIUtility.systemCopyBuffer = FormatDiagnosticForCopy(diagnostic);
         }
 
@@ -1931,7 +2835,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             if (result == null) return;
             var errors = new List<string>();
             for (int i = 0; i < result.Diagnostics.Count; i++)
-                if (result.Diagnostics[i].Severity == UIWDiagnosticSeverity.Error)
+                if (result.Diagnostics[i] != null && result.Diagnostics[i].Severity == UIWDiagnosticSeverity.Error)
                     errors.Add(FormatDiagnosticForCopy(result.Diagnostics[i]));
             if (errors.Count > 0)
             {
@@ -1942,6 +2846,7 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         private string FormatDiagnosticForCopy(UIWPreflightDiagnostic diagnostic)
         {
+            if (diagnostic == null) return "UIWeaver analysis message (details unavailable).";
             string documentPath = source == null ? "(none)" : AssetDatabase.GetAssetPath(source);
             string schema = result == null || result.Document == null ? "unknown" : result.Document.schemaVersion.ToString();
             return "UIWeaver analysis message (" + diagnostic.Severity + ")\nDocument: " + documentPath + "\nSchema: " + schema + "\nCode: " + diagnostic.Code +
@@ -1952,7 +2857,7 @@ namespace AZSoftStudio.UIWeaver.Editor
         {
             int count = 0;
             for (int i = 0; i < result.Diagnostics.Count; i++)
-                if (result.Diagnostics[i].Severity == severity) count++;
+                if (result.Diagnostics[i] != null && result.Diagnostics[i].Severity == severity) count++;
             return count;
         }
 

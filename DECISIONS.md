@@ -1,5 +1,21 @@
 # UIWeaver Technical Decisions
 
+## 2026-12-09 — Keep review alive around broken project references
+
+**Decision:** Treat imported assets, document values, and planned operations as fallible at Editor UI boundaries. Isolate per-asset picker failures; guard tree rows and operation indexes; resolve Sprite thumbnails/pings at use time; and convert pre-build/setup/rollback exceptions into an explicit status while restoring the window's running state.
+
+**Reasoning:** A broken unrelated asset or a reference that becomes stale after analysis must not prevent users from reviewing other content or leave Build permanently locked. Invalid objects remain diagnosable; the preview omits entries that cannot be safely keyed. Scene mutation still requires a fresh preflight and valid operation selection.
+
+**Trade-off:** Failures are reported and isolated where possible, but rollback failure cannot be guaranteed recoverable by UIWeaver; the user is told to check the Scene and Undo history. Unity compile and visual validation remain necessary.
+
+## 2026-12-09 — Make Inspector asset and color values actionable
+
+**Decision:** Show a configured Image Sprite as a named, thumbnail asset control. Clicking it selects and pings that asset in the Project window; the full path stays available as a tooltip, and missing references remain readable as missing. Show a theme-aware color swatch beside exact RGBA values in built-in UGUI previews. Use Unity type thumbnails for component headers where available, with a script icon fallback instead of a generic file icon.
+
+**Reasoning:** A path alone does not help users find or verify an asset, and numeric color channels require mental decoding. These read-only previews give direct Unity navigation and a quick visual check while keeping the source values and Build behavior intact. HDR channel values remain visible numerically even though the swatch can only show a clamped display color.
+
+**Boundary:** Custom Inspectors and arbitrary custom script fields remain unexecuted and unrendered. Unity compile and visual review are still required.
+
 ## 2026-12-06 — Stabilize the forward translator before reverse editing
 
 **Planning direction:** Make AI-authored UIW → native uGUI the next foundation milestone. The canonical document should express an ordinary Unity object/component hierarchy, full supported RectTransform and Canvas/scaler settings, serialized component values, references, and events. Do not restrict authors to a UIWeaver-owned list of controls; optional presets are shortcuts over the generic model.
@@ -181,3 +197,27 @@
 **Reasoning:** The user correctly identified a gap between the accepted schema 4 plan and the narrow first executor. Leaving these capabilities vague until Phase 5 or 6 would defer core translator work and make the current prototype look more complete than it is. Phase 5 verifies broader input/package behavior; Phase 6 packages the AI skill after the schema/build contract stabilizes.
 
 **Property boundary:** Any compiled runtime Component is eligible when its serialized field types have a supported value adapter. This is broader than a closed UI control list, but it does not mean arbitrary C# properties/methods, custom serializers, or every third-party prefab workflow is automatically expressible. Add project-aware type/field/enum discovery during Phase 4 so AI can author supported values from real project data.
+
+## 2026-12-07 — Use one hierarchy-first change review
+
+**Decision:** Present the document hierarchy and planned scene changes in one virtualized Unity-style tree. An object's checkbox includes or omits its own planned operations and those of its descendants; parent rows report aggregate partial selection. Keep named build groups available in a separate compact selector. Selecting an object shows a read-only Inspector-style preview; built-in UGUI component previews do not have independent toggles. Configured custom components show only their Unity icon, name, and existing operation toggle; UIWeaver does not invoke custom Inspector code or expose custom fields in this preview.
+
+**Reasoning:** The hierarchy shows where changes will land, while object-level selection reduces the effort of reviewing large UIs. Reusing the existing operation IDs, dependency rules, and build executor keeps this bounded to presentation and avoids changing scene behavior as part of a UX redesign.
+
+**Verification boundary:** Source implementation is recorded, but Unity compile, rendered layout, selection behavior, and resize checks remain pending manual review in the Editor.
+
+## 2026-12-07 — Give hierarchy review and Inspector separate resizable panes
+
+**Decision:** Place the hierarchy and read-only preview in UI Toolkit `TwoPaneSplitView`. Use side-by-side panes when the available width is comfortable and stack them when the window is narrow. Give each orientation its own persisted divider position, independently scroll long Inspector details, and keep the Build footer outside the review scroll region. Do not force the default or minimum window size larger to compensate for a cramped layout.
+
+**Reasoning:** A bounded split gives the tree a real viewport even when most branches are collapsed. Side-by-side panes use wide windows well; stacked panes preserve readable content when the tool is docked into a narrow Editor region. Inspector preview rows should show values or specific document state, not generic explanations of normal Unity behavior.
+
+**Verification boundary:** Split switching, persistence, docking, narrow/short-window behavior, and visual spacing must still be checked in the Unity Editor.
+
+## 2026-12-07 — Let the Inspector pane use remaining review space
+
+**Decision:** In `TwoPaneSplitView`, the hierarchy is the fixed pane with a minimum width/height and no maximum; the Inspector is the flexible pane with its own minimum. Status and dependency help stay above the split, so the two panes extend to the bottom of the review workspace, just above the fixed Build footer. Required components, required changes, and dependents are collapsed-by-default, icon-bearing Inspector foldouts.
+
+**Reasoning:** Users need a usable lower bound while retaining control to enlarge the hierarchy. The Inspector should take whatever space remains and scroll its contents, rather than being sized to its content or held to a matching fixed size.
+
+**Verification boundary:** Divider drag bounds, pane fill, foldout state/contents, and docked/narrow layouts remain pending manual Unity Editor review.

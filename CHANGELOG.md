@@ -2,6 +2,45 @@
 
 This file is the standalone history for UIWeaver code and AI-authored document changes. UIW JSON files keep their own semantic `version` field, but do not contain change-log arrays.
 
+## 2.5.9 — 2026-12-09 (defensive review and build cleanup)
+
+- Isolated document-picker asset scan failures so one unreadable/importing asset cannot block other UIW documents; report skipped items in the picker.
+- Hardened hierarchy and diagnostic rendering against missing IDs, null planner rows, stale list indices, and disappearing Sprite references. Invalid-ID objects are omitted from the preview while diagnostics remain available.
+- Protected pre-build re-analysis/step creation and build-window startup/rollback cleanup from exceptions. The progress window now resets its running state even when Unity reports an Undo rollback failure.
+- Reduced Inspector header padding and property-row minimum height slightly. No schema or planned scene behavior changed. Static diff validation passed; Unity compilation and Editor interaction/layout review remain pending.
+
+## 2.5.8 — 2026-12-09 (Inspector asset and color previews)
+
+- Changed the Image component's Source Image from a raw path to a clickable Unity asset reference with a thumbnail, readable asset name, and path tooltip. Clicking selects and pings the Sprite in the Project window.
+- Added color swatches alongside exact RGBA values in Text, Button Image, and Image previews. Swatches clamp HDR values only for display; their numeric values remain unchanged.
+- Replaced generic component/file icons where possible with Unity type thumbnails and a script icon fallback. Required-component rows now resolve and display the actual required component type.
+- No document format or scene-build behavior changed. Unity compilation and rendered icon/asset-ping checks remain pending manual Editor review.
+
+## 2.5.7 — 2026-12-07 (review pane sizing and dependency foldouts)
+
+- Fixed the split layout so the hierarchy has a draggable minimum-bounded dimension with no maximum, while the Inspector grows into the remaining space. The split now fills to the fixed Build footer, with selection status above it.
+- Made Required components, Required changes, and Used by sections collapsed-by-default foldouts with Unity component icons.
+- Reduced the workflow header's share of short windows so the review panes retain more vertical room without changing the window's default/minimum size.
+- No schema or scene-build behavior changed. Unity compilation, docking, divider bounds, and foldout visuals remain pending manual Editor checks.
+
+## 2.5.6 — 2026-12-07 (responsive review and Inspector preview)
+
+- Removed the forced minimum window size. The review switches to stacked panes below the narrow-width threshold and side-by-side panes when there is enough width; each layout keeps its own saved divider position.
+- Reworked Inspector preview rows to show document/build values in Unity-style property fields. Removed generic Button click explanations and setup filler; Button reports when the document declares no UnityEvent bindings.
+- Unity compilation, docking behavior, automatic layout switching, and visual review remain pending manual Editor checks.
+
+## 2.5.5 — 2026-12-07 (resizable review panes)
+
+- Placed the hierarchy and Inspector preview in a side-by-side draggable UI Toolkit split view with a persisted divider position and a minimum editor window size (superseded by the responsive layout in 2.5.6).
+- Made the hierarchy fill its pane instead of sizing itself to currently visible rows; long Inspector details now scroll independently. The Build action remains in the fixed footer.
+- No schema or scene-build behavior changed. Unity compilation and visual sizing checks remain pending manual review.
+
+## 2.5.4 — 2026-12-07 (hierarchy-first change review)
+
+- Unified the review surface into a virtualized Unity-style hierarchy with subtree inclusion toggles, aggregate partial states on parents, search, and the existing build-group selector.
+- Added read-only Inspector previews for the selected UI object, including Rect Transform values, built-in UGUI components, configured custom-component names/toggles, and dependency links. Built-in components remain non-selectable in this preview; custom Inspector UI and fields are not invoked.
+- Kept schema parsing, operation planning, dependency resolution, and Build execution unchanged. Static source review was performed; Unity compilation and visual/interaction checks remain pending manual review.
+
 ## 2.5.3 — 2026-12-06 (hierarchy icon compile fix)
 
 - Removed an unnecessary `ScaleMode` assignment from the hierarchy icon. Unity reported the explicitly qualified enum namespace was unavailable; the fixed-size square icon uses the Image control's default scaling.

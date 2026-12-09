@@ -30,25 +30,48 @@ namespace AZSoftStudio.UIWeaver.Editor
         internal static void StartBuild(List<UIWBuildStep> steps, Scene targetScene, Action<bool, string> completionCallback)
         {
             if (Running) return;
+            if (steps == null || steps.Count == 0)
+            {
+                completionCallback?.Invoke(false, "Build could not start because there are no valid scene operations.");
+                return;
+            }
             Steps.Clear();
-            Steps.AddRange(steps);
-            TargetScene = targetScene;
-            Completed = 0;
-            CancelRequested = false;
-            Running = true;
-            CompletionCallback = completionCallback;
+            try
+            {
+                Steps.AddRange(steps);
+                TargetScene = targetScene;
+                Completed = 0;
+                CancelRequested = false;
+                CompletionCallback = completionCallback;
+                Undo.IncrementCurrentGroup();
+                UndoGroup = Undo.GetCurrentGroup();
+                Undo.SetCurrentGroupName("Build UIWeaver UI");
 
-            Undo.IncrementCurrentGroup();
-            UndoGroup = Undo.GetCurrentGroup();
-            Undo.SetCurrentGroupName("Build UIWeaver UI");
-
-            UIWBuildProgressWindow window = GetWindow<UIWBuildProgressWindow>(true, "Building UI", true);
-            ActiveWindow = window;
-            window.minSize = new Vector2(360, 145);
-            window.maxSize = new Vector2(760, 145);
-            window.ShowUtility();
-            window.Refresh();
-            EditorApplication.update += Tick;
+                UIWBuildProgressWindow window = GetWindow<UIWBuildProgressWindow>(true, "Building UI", true);
+                ActiveWindow = window;
+                window.minSize = new Vector2(360, 145);
+                window.maxSize = new Vector2(760, 145);
+                window.ShowUtility();
+                window.Refresh();
+                Running = true;
+                EditorApplication.update += Tick;
+            }
+            catch (Exception exception)
+            {
+                EditorApplication.update -= Tick;
+                Running = false;
+                CancelRequested = false;
+                Steps.Clear();
+                if (ActiveWindow != null) ActiveWindow.Close();
+                ActiveWindow = null;
+                Action<bool, string> callback = CompletionCallback;
+                CompletionCallback = null;
+                if (callback != null)
+                {
+                    try { callback(false, "Build could not start (" + exception.GetType().Name + "): " + exception.Message); }
+                    catch (Exception callbackException) { Debug.LogException(callbackException); }
+                }
+            }
         }
 
         public void CreateGUI()
@@ -120,6 +143,11 @@ namespace AZSoftStudio.UIWeaver.Editor
             }
 
             UIWBuildStep step = Steps[Completed];
+            if (step == null || step.Apply == null)
+            {
+                Finish(window, false, "Build stopped because a planned operation is missing. All changes from this build were undone.", true);
+                return;
+            }
             try
             {
                 if (window != null) window.SetCurrent(step.DisplayName);
@@ -176,7 +204,12 @@ namespace AZSoftStudio.UIWeaver.Editor
             EditorApplication.update -= Tick;
             if (rollback)
             {
-                Undo.RevertAllDownToGroup(UndoGroup);
+                try { Undo.RevertAllDownToGroup(UndoGroup); }
+                catch (Exception exception)
+                {
+                    success = false;
+                    message += " Unity could not confirm Undo rollback (" + exception.GetType().Name + "). Check the scene and Undo history before continuing.";
+                }
             }
             Running = false;
             CancelRequested = false;
@@ -184,7 +217,11 @@ namespace AZSoftStudio.UIWeaver.Editor
             Action<bool, string> callback = CompletionCallback;
             CompletionCallback = null;
             ActiveWindow = null;
-            if (callback != null) callback(success, message);
+            if (callback != null)
+            {
+                try { callback(success, message); }
+                catch (Exception exception) { Debug.LogException(exception); }
+            }
             if (window != null)
             {
                 window.SetCurrent(success ? "Finished" : "Stopped");

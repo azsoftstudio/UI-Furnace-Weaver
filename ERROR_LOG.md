@@ -1,5 +1,37 @@
 # UIWeaver Error Log
 
+## 2026-12-09 — Review could fail on stale or malformed Editor data
+
+- **Failure:** One unreadable project asset, an invalid hierarchy ID, a stale Sprite, or an exception during Undo rollback could interrupt review/build cleanup.
+- **Root cause:** UI construction assumed every discovered asset and planned operation stayed valid after analysis, and rollback happened before the progress window reset its static running state.
+- **Correction:** Added per-asset scan isolation/notices, omitted unkeyable invalid-ID rows, guarded row binding and list indexing, reloaded Sprite references when clicked, caught pre-build preparation failures, and put build state cleanup ahead of callback delivery even if Undo reports failure.
+- **Verification:** Static review and `git diff --check` only. Unity Editor compile, malformed-document scenarios, stale-asset click, successful build, cancellation, and rollback must be checked manually by the user.
+- **Prevention:** Revalidate before scene mutation, handle external Unity objects as staleable references, isolate failures to the affected row/asset, and always restore global/static state in cleanup paths.
+
+## 2026-12-09 — Inspector asset and component values were hard to identify
+
+- **Failure:** The Source Image preview showed only an asset path, colors required reading RGBA numbers, and generic component icons could look like blank file icons.
+- **Root cause:** The Inspector preview treated references and colors as plain strings and requested a generic `Component` icon for dependency rows instead of resolving the actual component type.
+- **Correction:** Added a Sprite thumbnail/name control that selects and pings the asset, a color swatch next to exact channel values, type-specific Unity thumbnails with a script-icon fallback, and required-component type resolution.
+- **Verification:** Static source review and `git diff --check` only. Unity compilation, appearance, and Project-window ping behavior must be checked manually in the Editor.
+- **Prevention:** Render Unity asset references as navigable controls and represent visual values visually as well as numerically. Use the resolved Unity type for component icons; do not label a generic file icon as a specific component.
+
+## 2026-12-07 — Review splitter panes did not resize or fill the workspace
+
+- **Failure:** The Inspector and hierarchy behaved as if they had fixed dimensions, the divider was hard to resize, and the Inspector stopped above the bottom of its available area. Required-component/dependency information also occupied space permanently.
+- **Root cause:** Both `TwoPaneSplitView` children were assigned `flexGrow = 1`, conflicting with Unity's fixed-pane/flexible-pane sizing model. Selection status followed the split, and minimum dimensions were applied inconsistently. Required information was rendered as always-visible headings rather than collapsible Inspector sections.
+- **Correction:** Only the flexible Inspector pane grows; the hierarchy pane has explicit minimum dimensions and no maximum, while the Inspector preserves its own minimum. Selection/dependency status now precedes the split, which fills the remaining review area above Build. Required components, required changes, and dependents use collapsed-by-default icon foldouts.
+- **Verification:** Source review only. Unity compilation, drag resizing, pane bounds, docking, and foldout behavior must be checked manually in the Editor.
+- **Prevention:** Follow Unity's `TwoPaneSplitView` fixed/flexible pane model, constrain minimum sizes without unnecessary maximums, and inspect the final window while docked and resized.
+
+## 2026-12-07 — Inspector preview used boilerplate and forced a wide split
+
+- **Failure:** The preview included generic text such as “Unity Button sends click events,” and a fixed side-by-side split plus a forced minimum window size made the review crowded when docked.
+- **Root cause:** The design described Unity behavior instead of reporting values present in the document/build plan, and assumed the window would remain floating and wide.
+- **Correction:** Removed the forced minimum size, added a width-responsive split that stacks panes when narrow and restores side-by-side panes when wide, and changed Inspector rows to show configured values. The Button now reports the specific document state for UnityEvent bindings instead of explaining generic click dispatch.
+- **Verification:** Source review only. Unity compilation, docking, pane switching, divider persistence, and Inspector visual review must be checked manually in the Editor.
+- **Prevention:** Design for docked and narrow windows; don't enlarge the default window to compensate for a layout problem. Keep Inspector content tied to document/planner evidence and omit standard-behavior filler.
+
 ## 2026-12-06 — Hierarchy icon scaling enum blocked compilation
 
 - **Failure:** Unity reported that `UnityEngine.UIElements.ScaleMode` does not exist at the hierarchy icon setup line.
