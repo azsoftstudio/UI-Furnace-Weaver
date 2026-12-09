@@ -9,7 +9,7 @@ UIWeaver turns a structured UIW document into native uGUI. Review the proposed S
 | UIW JSON document | Native uGUI GameObjects and Components | Review first; apply selected changes only |
 
 > **Development status:**<br>
-> The review planner and Scene builder currently support UIW schema versions **1–3**. Schema 4 can be parsed and validated, but cannot yet be reviewed or built. The currently checked host setup is Unity **6000.3.16f1** with UGUI **2.0.0**; broader compatibility has not been verified.
+> This is an **early development version, not a final release**. Bugs, incomplete features, and compatibility issues are expected; the tool has not been verified as production-ready. The review planner and Scene builder currently support UIW schema versions **1–3**. Schema 4 can be parsed and validated, but cannot yet be reviewed or built. The currently checked host setup is Unity **6000.3.16f1** with UGUI **2.0.0**; broader compatibility has not been verified.
 
 ## Get started
 

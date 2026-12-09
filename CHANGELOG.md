@@ -2,6 +2,10 @@
 
 This file records UIWeaver package and example-document changes. UIW JSON files keep their own semantic `version` field, but do not contain change-log arrays.
 
+## 2.5.14 — 2026-12-09 (early development status notice)
+
+- Clarified in the public README that UIWeaver is not a final or production-verified release and that bugs, incomplete features, and compatibility issues are expected.
+
 ## 2.5.13 — 2026-12-09 (neutral diagnostics and clearer package layout)
 
 - Renamed clipboard actions and copied content to developer-focused terms such as Copy diagnostics and Copy build log; removed prompt boilerplate from the reports.
