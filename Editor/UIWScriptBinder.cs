@@ -30,6 +30,7 @@ namespace AZSoftStudio.UIWeaver.Editor
         private static readonly Dictionary<string, Type> TypeCache = new Dictionary<string, Type>(StringComparer.Ordinal);
         private static readonly Dictionary<Type, Dictionary<string, Type>> SerializedFieldTypeCache = new Dictionary<Type, Dictionary<string, Type>>();
         private static Dictionary<string, List<Type>> typeIndex;
+        private static string typeIndexScanWarning;
         private static HashSet<string> playerAssemblyNames;
 
         public static bool TryPrepare(UIWDocument document, out Dictionary<string, List<object>> preparedByElement, out string error)
@@ -303,7 +304,8 @@ namespace AZSoftStudio.UIWeaver.Editor
             if (!typeIndex.TryGetValue(className, out matches) || matches.Count == 0)
             {
                 resolved = null;
-                error = "component '" + className + "' was not found. Compile it in a runtime assembly, then use its namespace-qualified class name.";
+                error = "component '" + className + "' was not found. Compile it in a runtime assembly, then use its namespace-qualified class name." +
+                    (string.IsNullOrEmpty(typeIndexScanWarning) ? string.Empty : " " + typeIndexScanWarning);
                 return false;
             }
             if (matches.Count != 1)
@@ -356,6 +358,7 @@ namespace AZSoftStudio.UIWeaver.Editor
         private static void BuildTypeIndex()
         {
             typeIndex = new Dictionary<string, List<Type>>(StringComparer.Ordinal);
+            typeIndexScanWarning = null;
             ReflectionAssembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
             for (int i = 0; i < assemblies.Length; i++)
             {
@@ -367,6 +370,24 @@ namespace AZSoftStudio.UIWeaver.Editor
                 catch (ReflectionTypeLoadException exception)
                 {
                     types = exception.Types;
+                    if (string.IsNullOrEmpty(typeIndexScanWarning))
+                    {
+                        string assemblyName;
+                        try { assemblyName = assemblies[i].GetName().Name; }
+                        catch (Exception) { assemblyName = "an assembly"; }
+                        typeIndexScanWarning = "Some types could not be loaded from assembly '" + assemblyName + "'.";
+                    }
+                }
+                catch (Exception exception) when (!(exception is OutOfMemoryException))
+                {
+                    if (string.IsNullOrEmpty(typeIndexScanWarning))
+                    {
+                        string assemblyName;
+                        try { assemblyName = assemblies[i].GetName().Name; }
+                        catch (Exception) { assemblyName = "an assembly"; }
+                        typeIndexScanWarning = "Some project assemblies could not be scanned (" + assemblyName + ": " + exception.GetType().Name + ").";
+                    }
+                    continue;
                 }
 
                 if (types == null) continue;

@@ -143,7 +143,7 @@ Each phase has a clear deliverable and exit review. Stop after the phase and rep
 
 **Deliverable:** Formal, documented JSON schema and migration rules before builder changes.
 
-**Design draft added 2026-11-08:** `DOCUMENT_FORMAT.md`, `UIW.schema.json`, `Examples/Schema4Draft.json`, and `AI_SKILL_DRAFT.md`. Schema 4 is proposed only; the current parser still supports 1–3. The review added explicit open-component scope, truthful limits for prefab/custom serialization workflows, behavior-preserving migration rules, and UnityEvent argument modes. The user delegated the schema review and accepted the principle that migration should preserve Unity behavior; the remaining detailed contract is recorded below. The addition is recorded in `CHANGELOG.md` as a design draft, not a runtime feature.
+**Design draft added 2026-11-08:** `../Documentation~/DOCUMENT_FORMAT.md`, `../UIW.schema.json`, `../Examples/Schema4Draft.json`, and `AI_SKILL_DRAFT.md`. Schema 4 is proposed only; the current parser still supports 1–3. The review added explicit open-component scope, truthful limits for prefab/custom serialization workflows, behavior-preserving migration rules, and UnityEvent argument modes. The user delegated the schema review and accepted the principle that migration should preserve Unity behavior; the remaining detailed contract is recorded below. The addition is recorded in `../CHANGELOG.md` as a design draft, not a runtime feature.
 
 **Phase 1 status:** Design review complete; schema 4 draft is ready as the Phase 2 implementation target, subject to implementation findings being brought back before any incompatible redesign. The example remains design-only; the current parser still supports 1–3. PowerShell `Test-Json` passed the example and valid dynamic/static event shapes, and rejected a static integer event with its required argument omitted. JSON syntax parsing also passed. No UI builder/parser implementation or Unity visual check was performed.
 
@@ -167,7 +167,7 @@ Each phase has a clear deliverable and exit review. Stop after the phase and rep
 
 **Deliverable:** Read-only preflight that produces precise diagnostics and a deterministic proposed-change list.
 
-**Implementation checkpoint (2026-11-08):** Added `Editor/UIWPreflight.cs` and a read-only **Tools → UI Weaver → Analyze Selected Document** window. It validates currently implemented schema versions 1–3, reuses cached component type/field resolution, checks asset/component values and `RequireComponent` dependencies, detects duplicate scene identities, and reports Canvas/EventSystem/element operations with stable IDs and dependencies. Scene traversal is limited to the selected scene hierarchy. The report stays in the window and error cards have copy actions; analysis does not write to the Console or mutate the scene. `Examples/README.md` documents the workflow.
+**Implementation checkpoint (2026-11-08):** Added `Editor/UIWPreflight.cs` and a read-only **Tools → UI Weaver → Analyze Selected Document** window. It validates currently implemented schema versions 1–3, reuses cached component type/field resolution, checks asset/component values and `RequireComponent` dependencies, detects duplicate scene identities, and reports Canvas/EventSystem/element operations with stable IDs and dependencies. Scene traversal is limited to the selected scene hierarchy. The report stays in the window and error cards have copy actions; analysis does not write to the Console or mutate the scene. `../Examples/README.md` documents the workflow.
 
 **Known boundaries at the Phase 2 checkpoint (historical):** At that checkpoint, the analyzer accepted schema 1–3 and the reviewed schema 4 design was not implemented. Later work added schema 4 parsing/serialization and initial structural validation, but not schema 4 build support. The first Phase 4 executor removed automatic Input System setup. Identity markers still have no document ownership key, so preflight does not infer deletion of unmatched marked objects. Serialized field checking still needs a browsable project-wide field/tooltips catalog.
 
@@ -226,7 +226,7 @@ Each phase has a clear deliverable and exit review. Stop after the phase and rep
 
 **Deliverable:** Apply a reviewed selection to the scene deterministically and undoably.
 
-**Phase 4 is active and incomplete.** The current schema 1–3 executor is a first vertical slice, not the advanced translator we agreed to build. The design draft is already present in `DOCUMENT_FORMAT.md` and `UIW.schema.json`; implementation must now proceed through these gates in order:
+**Phase 4 is active and incomplete.** The current schema 1–3 executor is a first vertical slice, not the advanced translator we agreed to build. The design draft is already present in `../Documentation~/DOCUMENT_FORMAT.md` and `../UIW.schema.json`; implementation must now proceed through these gates in order:
 
 **Scope clarification:** Phase 4 is the core flexibility work, not a later optional enhancement. It must remove hardcoded Canvas/anchor assumptions and connect the schema 4 object/component model through validation, review, and execution. Convenience presets may help authoring but cannot constrain what a document can express. “Any changeable property” is bounded by Unity's serialized data APIs and explicit adapters; it does not mean arbitrary C# methods or code execution.
 
@@ -337,7 +337,7 @@ This gate also requires an explicit support statement for serialized property ty
 - Check runtime/editor assembly boundaries and supported Unity/package combinations.
 - Profile Canvas rebuilds, layout cost, batches, vertices, raycasts, overdraw, and allocations using Unity Profiler/UI Profiler and Frame Debugger on representative targets. Do not assume more/fewer Canvases is always faster.
 - Keep automated/non-interactive checks in automation where appropriate. For steps requiring Unity Editor interaction or visual judgment, stop and ask the user to run them; do not use command-line simulations as a substitute.
-- Update examples, support matrix, troubleshooting, standalone `CHANGELOG.md`, and release notes based on verified results.
+- Update examples, support matrix, troubleshooting, standalone `../CHANGELOG.md`, and release notes based on verified results.
 
 **Exit review:** User performs any final manual Unity checks and approves the next release step.
 

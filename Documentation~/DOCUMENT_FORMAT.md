@@ -1,6 +1,6 @@
 # UIW Document Format — Schema 4 Draft
 
-**Status (2026-12-06):** Schema 4 has a runtime JSON value tree with parse, preserve, serialize, and initial structural-validation support. Migration from schemas 1–3, complete schema/semantic and Editor reference validation, review-plan integration, and Scene building are not complete. The current review planner and builder accept schemas 1–3 only. `UIW.schema.json` describes the intended schema contract; it is not proof that every rule is implemented at runtime.
+**Status (2026-12-09):** Schema 4 has a runtime JSON value tree with parse, preserve, serialize, and semantic document-validation support, including hierarchy, Canvas/scaler settings, typed references, and event endpoints. Migration from schemas 1–3, project-aware reference resolution, review-plan integration, and Scene building are not complete. The current review planner and builder accept schemas 1–3 only. [`UIW.schema.json`](../UIW.schema.json) describes the intended schema contract; it is not proof that every rule is implemented at runtime.
 
 **Current-schema additive field:** The implemented schema 1–3 reader also accepts optional `buildGroup` on an element. This backward-compatible Editor-review label groups related selectable changes and does not affect the generated UI. It is documented here for the authoring contract but does not make the rest of this schema 4 draft supported.
 
@@ -13,7 +13,7 @@
 - Make responsive layout, multi-Canvas organization, component values, references and event bindings explicit and machine-readable.
 - Keep Unity input backends user-selected and package-optional. The document may name input-related components and declare package requirements; it cannot install packages or change project settings.
 - Keep executable C# out of JSON. Component types must already compile in the target project.
-- Keep the format useful to AI authoring with stable IDs, structural JSON values, a formal schema and bounded, comprehensible examples.
+- Keep the format useful to document-authoring tools with stable IDs, structural JSON values, a formal schema and bounded, comprehensible examples.
 - Preserve the source document as the canonical intent. A Build selection is an application choice; omitting an operation does not change the document or imply deletion.
 - Treat Unity's own compiled Components and serialized fields as the extension mechanism, not a UIWeaver-owned catalog of control types. A custom or third-party control is representable when its required GameObjects/components and serialized setup can be described and its code/dependencies are present.
 
@@ -22,7 +22,7 @@
 - `format` is the literal discriminator `uiw`.
 - `schemaVersion` identifies the document structure. Schema 4 is the planned canonical model; the current builder does **not** support building it yet.
 - `version` is the document author's content revision in `MAJOR.MINOR.PATCH`. A format migration that preserves interface meaning may leave this content version unchanged. Content changes use the normal content revision policy.
-- The standalone package `CHANGELOG.md` records shipped document/example changes. It is not embedded in a UIW document.
+- The standalone package [`CHANGELOG.md`](../CHANGELOG.md) records package and example changes. It is not embedded in a UIW document.
 
 ## Top-level structure
 
@@ -88,7 +88,7 @@ Every UI object has one stable logical `id`, a `parentId` (another object ID or 
 - `sizeDelta`: specify `sizeDelta` in addition to anchors. This matches Unity's size delta relative to the anchor span.
 - `offsets`: specify `offsetMin` and `offsetMax`. This is the edge-offset representation used for stretched anchors.
 
-The schema rejects mixed/incomplete size representations. For non-stretched anchors, `sizeDelta` is the easiest AI-authored form. For fill/edge layouts, `offsets` expresses inset behavior directly. Anchors and pivot are normalized parent-relative coordinates in the same convention as Unity RectTransform. Rotation is Euler degrees; scale is local scale.
+The schema rejects mixed/incomplete size representations. For non-stretched anchors, `sizeDelta` is the simplest representation. For fill/edge layouts, `offsets` expresses inset behavior directly. Anchors and pivot are normalized parent-relative coordinates in the same convention as Unity RectTransform. Rotation is Euler degrees; scale is local scale.
 
 CanvasScaler settings are explicit. `scaleWithScreenSize` uses the design reference resolution and a screen match policy; it does not promise that every aspect ratio will look correct by itself. Anchors, layout components, optional safe-area behavior and human preview across target aspect ratios still matter. The actual display resolution is a runtime property, not copied into the document as a fixed target.
 
@@ -99,7 +99,7 @@ CanvasScaler settings are explicit. `scaleWithScreenSize` uses the design refere
 - `active` is required and has no implicit default. `components` may be an empty array, but is required. Empty `events`, `requirements`, and `sceneReferences` arrays may be omitted and are interpreted as empty.
 - `canvas.pixelPerfect` defaults to `false`; omitted sorting defaults to layer `Default`, order `0`, `overrideSorting:false`. `raycaster.enabled` is required and has no implicit default.
 - CanvasScaler mode is required. For constant pixel size, omitted `scaleFactor` defaults to `1`. For scale with screen size, reference resolution, match mode and match factor are required. For constant physical size, unit, fallback DPI and default Sprite DPI are required. Omitted reference pixels per unit defaults to Unity's value `100`; world-space dynamic pixels per unit defaults to `1`.
-- These defaults are migration/build semantics and must be implemented centrally; an AI should not have to guess omitted settings. The JSON Schema marks structural requirements, while the semantic validator enforces hierarchy and cross-field rules.
+- These defaults are migration/build semantics and must be implemented centrally; document authors should not need to guess omitted settings. The JSON Schema marks structural requirements, while the semantic validator enforces hierarchy and cross-field rules.
 
 Canvas `renderMode` values are `screenSpaceOverlay`, `screenSpaceCamera`, and `worldSpace`. Camera and external scene-object links use named `sceneReferences`; they are resolved in the Editor's reviewed build plan. A nested Canvas follows Unity's native hierarchy/rendering constraints. Canvas scaler modes are `constantPixelSize`, `scaleWithScreenSize`, and `constantPhysicalSize`; mode-specific fields are validated by the builder.
 
@@ -199,5 +199,5 @@ Unknown top-level/schema fields are errors in schema 4 so misspellings do not ap
 
 ## Deferred from this schema phase
 
-Arbitrary existing UI export, scene-object identity for round-tripping, AI patch-operation files, `.uiw` importer, UI Toolkit/IMGUI generation, runtime JSON loading, a UIWeaver input framework, custom theme/animation/procedural-graphics systems, and universal package adapters remain outside the Phase 1 deliverable. This spec records no decision about marker components versus a sidecar identity manifest for scene export.
+Arbitrary existing UI export, scene-object identity for round-tripping, scoped document patch files, `.uiw` importer, UI Toolkit/IMGUI generation, runtime JSON loading, a UIWeaver input framework, custom theme/animation/procedural-graphics systems, and universal package adapters remain outside the Phase 1 deliverable. This spec records no decision about marker components versus a sidecar identity manifest for scene export.
 

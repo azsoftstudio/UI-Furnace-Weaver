@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEditor;
+using UnityEditor.UIElements;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -12,6 +13,7 @@ namespace AZSoftStudio.UIWeaver.Editor
     {
         private static readonly List<UIWBuildStep> Steps = new List<UIWBuildStep>();
         private static Scene TargetScene;
+        private static string TargetDocumentPath;
         private static int UndoGroup;
         private static int Completed;
         private static bool CancelRequested;
@@ -24,10 +26,12 @@ namespace AZSoftStudio.UIWeaver.Editor
         private Label currentOperation;
         private Label resultLabel;
         private UnityEngine.UIElements.Button cancelButton;
+        private ToolbarButton copyResultButton;
+        private string resultForClipboard;
 
         internal static bool IsRunning { get { return Running; } }
 
-        internal static void StartBuild(List<UIWBuildStep> steps, Scene targetScene, Action<bool, string> completionCallback)
+        internal static void StartBuild(List<UIWBuildStep> steps, Scene targetScene, string documentPath, Action<bool, string> completionCallback)
         {
             if (Running) return;
             if (steps == null || steps.Count == 0)
@@ -40,6 +44,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             {
                 Steps.AddRange(steps);
                 TargetScene = targetScene;
+                TargetDocumentPath = documentPath;
                 Completed = 0;
                 CancelRequested = false;
                 CompletionCallback = completionCallback;
@@ -99,6 +104,10 @@ namespace AZSoftStudio.UIWeaver.Editor
             resultLabel = new Label();
             resultLabel.style.whiteSpace = WhiteSpace.Normal;
             rootVisualElement.Add(resultLabel);
+            copyResultButton = new ToolbarButton(CopyResult) { text = "Copy build log" };
+            copyResultButton.style.display = DisplayStyle.None;
+            copyResultButton.style.alignSelf = Align.FlexEnd;
+            rootVisualElement.Add(copyResultButton);
             cancelButton = new UnityEngine.UIElements.Button(RequestCancel) { text = "Cancel" };
             cancelButton.style.alignSelf = Align.FlexEnd;
             cancelButton.style.marginTop = 6;
@@ -194,6 +203,9 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         private void Refresh()
         {
+            resultForClipboard = null;
+            if (resultLabel != null) resultLabel.text = string.Empty;
+            if (copyResultButton != null) copyResultButton.style.display = DisplayStyle.None;
             SetProgress(Completed, Steps.Count);
             if (currentOperation != null && Completed < Steps.Count) currentOperation.text = Steps[Completed].DisplayName;
         }
@@ -213,6 +225,8 @@ namespace AZSoftStudio.UIWeaver.Editor
             }
             Running = false;
             CancelRequested = false;
+            string scenePath = TargetScene.IsValid() ? TargetScene.path : "(unavailable)";
+            TargetDocumentPath = TargetDocumentPath ?? "(unknown)";
             Steps.Clear();
             Action<bool, string> callback = CompletionCallback;
             CompletionCallback = null;
@@ -227,6 +241,14 @@ namespace AZSoftStudio.UIWeaver.Editor
                 window.SetCurrent(success ? "Finished" : "Stopped");
                 if (window.progressBar != null && success) window.SetProgress(totalSteps, totalSteps);
                 if (window.resultLabel != null) window.resultLabel.text = message;
+                window.resultForClipboard = "UIWeaver build log\nStatus: " + (success ? "Success" : "Stopped with an issue") +
+                    "\nUnity: " + Application.unityVersion + "\nDocument: " + TargetDocumentPath + "\nScene: " + scenePath + "\nCompleted steps: " + Completed + " / " + totalSteps +
+                    "\nMessage: " + message + "\n";
+                if (window.copyResultButton != null)
+                {
+                    window.copyResultButton.text = "Copy build log";
+                    window.copyResultButton.style.display = DisplayStyle.Flex;
+                }
                 if (window.cancelButton != null)
                 {
                     window.cancelButton.text = "Close";
@@ -234,9 +256,16 @@ namespace AZSoftStudio.UIWeaver.Editor
                     window.cancelButton.clicked -= window.RequestCancel;
                     window.cancelButton.clicked += window.Close;
                 }
-                window.minSize = new Vector2(360, 165);
-                window.maxSize = new Vector2(760, 165);
+                window.minSize = new Vector2(360, 190);
+                window.maxSize = new Vector2(760, 190);
             }
+        }
+
+        private void CopyResult()
+        {
+            if (string.IsNullOrWhiteSpace(resultForClipboard)) return;
+            EditorGUIUtility.systemCopyBuffer = resultForClipboard;
+            if (copyResultButton != null) copyResultButton.text = "Copied";
         }
     }
 

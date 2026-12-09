@@ -1,5 +1,21 @@
 # UIWeaver Technical Decisions
 
+## 2026-12-09 — Make diagnostics explicit and easy to share
+
+**Decision:** Keep diagnostics in the UIWeaver review window and add an explicit clipboard action for the complete diagnostic report, plus per-item copy and copy actions for build outcomes. Include document/Scene context and stable diagnostic codes where available. Do not silently create log files or rely on Console output when developers need to share a report.
+
+**Reasoning:** Copying selected, structured context is quick and avoids screenshots while keeping the user in control of what is shared. Automatic files add cleanup, privacy, and stale-report questions; Unity Console remains useful for engine logging but is not the primary report UX.
+
+**Format direction:** Keep UIW as structured JSON data. CSS describes browser presentation and selectors; it does not naturally express Unity GameObject hierarchy, arbitrary compiled Components, serialized Unity references, Canvas settings, and UnityEvents. If shared theme tokens become useful, represent them as a first-class UIW theme structure or an optional input adapter rather than making CSS the canonical document.
+
+## 2026-12-09 — Validate schema 4 references before translator use
+
+**Decision:** Keep schema 4 as a draft that can be parsed and validated, but validate its document-level requirements, declared scene references, Canvas/scaler values, component properties, typed references, and event endpoints before accepting it. Run hierarchy ancestry checks with memoized paths so each object is visited a bounded number of times. Continue indexing available component types when one loaded assembly cannot be inspected, and surface a warning if a requested type is not found during a partial scan.
+
+**Reasoning:** Structural validation should catch bad references and settings before the planner or a future executor can use them. Repeated parent walks become costly on deep/large documents, while a broken third-party assembly should not hide compatible components in unrelated assemblies. Unity's serialized numeric destinations are floats/ints, so schema constraints should prevent values that cannot be represented there.
+
+**Boundary:** This does not enable schema 4 in the scene builder, resolve external asset GUIDs to project objects, or guarantee arbitrary custom component fields are valid; Editor binding/preflight must still resolve those against the installed project before any scene mutation. Unity compilation and targeted Editor validation remain required.
+
 ## 2026-12-09 — Keep review alive around broken project references
 
 **Decision:** Treat imported assets, document values, and planned operations as fallible at Editor UI boundaries. Isolate per-asset picker failures; guard tree rows and operation indexes; resolve Sprite thumbnails/pings at use time; and convert pre-build/setup/rollback exceptions into an explicit status while restoring the window's running state.
@@ -80,7 +96,7 @@
 
 **Trade-offs and limits:** This provides a single composable uGUI object model and reliable references to repeated component types, at the cost of a richer semantic validator beyond JSON Schema. The open object/component model is not a closed list of UI controls: compatible compiled user and third-party Components can be composed when their serialized setup is expressible. Naming a type does not guarantee package-specific prefab, custom inspector, editor-only setup, or custom serialization workflows; these must be diagnosed until an explicit adapter/capability exists. `GlobalObjectId`/sidecar identity for arbitrary existing UI remains deferred; named scene-reference tokens are for reviewed forward-build mappings only. Asset GUID/fileID references are stable across path moves but require Editor resolution. `[SerializeReference]`, custom serialization, and complete generic Unity property coverage require adapters and are not promised by the base schema. Requirements metadata helps diagnostics but never authorizes package installation.
 
-**Artifacts:** `DOCUMENT_FORMAT.md`, `UIW.schema.json`, `Examples/Schema4Draft.json`, and internal-only `AI_SKILL_DRAFT.md`. The example is not accepted by the current builder (which supports schema 1–3). The user delegated the schema review and accepted the behavior-preserving migration and open-component principles. The reviewed design is the Phase 2 target; implementation must surface incompatible findings before changing the contract.
+**Artifacts:** `../Documentation~/DOCUMENT_FORMAT.md`, `../UIW.schema.json`, `../Examples/Schema4Draft.json`, and internal-only `AI_SKILL_DRAFT.md`. The example is not accepted by the current builder (which supports schema 1–3). The user delegated the schema review and accepted the behavior-preserving migration and open-component principles. The reviewed design is the Phase 2 target; implementation must surface incompatible findings before changing the contract.
 
 ## 2026-11-08 — Preserve Unity semantics during migration and event binding
 
@@ -108,7 +124,7 @@
 
 **Reasoning:** Unity requires runtime code to compile in player builds without `UnityEditor`. The product requirements prioritize native Unity UI and optional AI. The project already includes Input System 1.19.0 and configures new-input-only handling, making the legacy UGUI input module an incompatible choice for generated buttons.
 
-**First milestone delivered as an initial implementation:** Define version 1 JSON shape with stable canvas/element IDs and a semantic document version; parse/serialize with `JsonUtility`; validate supported schema, unique IDs, hierarchy references/cycles, element types, colors, and sizes; expose `AZSoftStudio/UIWeaver/Build UI From Document` to create or update a native UGUI Canvas, Text, Button, CanvasScaler, GraphicRaycaster, and new-input EventSystem using IDs. `Examples/MainMenu.json` contains a title and Play button. The Editor builder uses a single ID scan plus dictionary lookups; document validation walks the hierarchy in linear time. Project and AI-authored UI document changes are recorded in standalone `CHANGELOG.md`; JSON files do not embed change-log arrays. Theme, animation, procedural geometry, and AI remain out of scope.
+**First milestone delivered as an initial implementation:** Define version 1 JSON shape with stable canvas/element IDs and a semantic document version; parse/serialize with `JsonUtility`; validate supported schema, unique IDs, hierarchy references/cycles, element types, colors, and sizes; expose `AZSoftStudio/UIWeaver/Build UI From Document` to create or update a native UGUI Canvas, Text, Button, CanvasScaler, GraphicRaycaster, and new-input EventSystem using IDs. `../Examples/MainMenu.json` contains a title and Play button. The Editor builder uses a single ID scan plus dictionary lookups; document validation walks the hierarchy in linear time. Project and document changes are recorded in standalone `../CHANGELOG.md`; JSON files do not embed change-log arrays. Theme, animation, procedural geometry, and AI remain out of scope.
 
 ## 2026-11-06 — Keep per-element IDs for now
 
@@ -124,7 +140,7 @@
 
 **Reasoning:** This supports user-authored behavior while keeping arbitrary code review/compilation in the normal Unity workflow and keeping runtime parsing independent of Editor APIs. `SceneAsset` belongs to `UnityEditor` and is unsuitable as a runtime script field. The supplied host currently has only `SampleScene` enabled, so the sample config uses that target.
 
-**Consequences and limits:** The initial binder supports Unity-serialized public or `[SerializeField]` fields with the kinds documented in `SCRIPT_BINDING.md`. Collection editing, arbitrary property setters, cross-element references, and uncompiled C# source are not supported. Reflection and `SerializedObject` configuration occur during the Editor Build command; configured components may have their own runtime costs.
+**Consequences and limits:** The initial binder supports Unity-serialized public or `[SerializeField]` fields with the kinds documented in `../Documentation~/SCRIPT_BINDING.md`. Collection editing, arbitrary property setters, cross-element references, and uncompiled C# source are not supported. Reflection and `SerializedObject` configuration occur during the Editor Build command; configured components may have their own runtime costs.
 
 **Consequences and open questions:** `JsonUtility` is intentionally limited to Unity-serializable data shapes; richer polymorphism or unknown-field diagnostics may require a deliberate schema/parser change later. The build path is Editor-only and has not yet been compiled or exercised in Unity. This does not establish a minimum supported Unity version beyond the currently observed host.
 

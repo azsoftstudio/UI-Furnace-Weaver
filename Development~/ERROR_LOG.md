@@ -1,5 +1,21 @@
 # UIWeaver Error Log
 
+## 2026-12-09 — Build progress window could not resolve ToolbarButton
+
+- **Failure:** Unity reported that `ToolbarButton` could not be found in `UIWBuildProgressWindow.cs`.
+- **Root cause:** The copy-result control belongs to `UnityEditor.UIElements`, but that namespace was not imported in the build progress window.
+- **Correction:** Added the explicit `using UnityEditor.UIElements;` import.
+- **Verification:** Static diff validation only. Unity recompilation must be confirmed in the Editor.
+- **Prevention:** When adding UI Toolkit Editor controls, confirm their owning namespace and import it in each Editor source file that uses them.
+
+## 2026-12-09 — Schema 4 accepted incomplete references and expensive hierarchy checks
+
+- **Failure:** The schema 4 parser did not fully validate Canvas/scaler settings, scene-reference declarations, event endpoints, and typed references in component values. Hierarchy validation could repeatedly walk the same parent chain. A single assembly inspection exception could also stop component type indexing.
+- **Root cause:** The draft JSON schema had more structure than the runtime semantic validator enforced, the hierarchy pass was written as independent ancestry walks, and assembly type scanning only handled `ReflectionTypeLoadException`.
+- **Correction:** Added semantic checks with field-specific errors, memoized hierarchy ancestry, Unity float/int representability constraints shared with the schema, and per-assembly failure isolation with a missing-type diagnostic hint.
+- **Verification:** Static source/schema review and diff checks only. Unity compilation and Editor validation remain for the user to perform.
+- **Prevention:** Keep runtime validation aligned with the schema, test missing/mismatched references and malformed nested values, bound graph work by document size, and isolate failures from optional third-party assemblies.
+
 ## 2026-12-09 — Review could fail on stale or malformed Editor data
 
 - **Failure:** One unreadable project asset, an invalid hierarchy ID, a stale Sprite, or an exception during Undo rollback could interrupt review/build cleanup.

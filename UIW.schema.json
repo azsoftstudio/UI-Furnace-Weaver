@@ -22,7 +22,7 @@
       "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$"
     },
     "id": { "type": "string", "minLength": 1, "maxLength": 128 },
-    "finiteNumber": { "type": "number" },
+    "finiteNumber": { "type": "number", "minimum": -3.4028234663852886e+38, "maximum": 3.4028234663852886e+38, "description": "Finite numeric value representable by a Unity float." },
     "vec2": {
       "type": "object", "additionalProperties": false, "required": ["x", "y"],
       "properties": { "x": { "$ref": "#/$defs/finiteNumber" }, "y": { "$ref": "#/$defs/finiteNumber" } }
@@ -67,10 +67,10 @@
         "pixelPerfect": { "type": "boolean", "default": false },
         "worldCamera": { "$ref": "#/$defs/valueReference" },
         "planeDistance": { "$ref": "#/$defs/finiteNumber" },
-        "targetDisplay": { "type": "integer", "minimum": 0 },
+        "targetDisplay": { "type": "integer", "minimum": 0, "maximum": 2147483647 },
         "sorting": {
           "type": "object", "additionalProperties": false,
-          "properties": { "layerName": { "type": "string" }, "order": { "type": "integer" }, "overrideSorting": { "type": "boolean" } }
+          "properties": { "layerName": { "type": "string" }, "order": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647 }, "overrideSorting": { "type": "boolean" } }
         },
         "scaler": { "$ref": "#/$defs/scaler" },
         "raycaster": {

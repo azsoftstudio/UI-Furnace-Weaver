@@ -8,7 +8,7 @@ Create or revise a UIW JSON document that describes native uGUI. Do not execute 
 
 ## Before writing
 
-1. Read `DOCUMENT_FORMAT.md` and validate against `UIW.schema.json`.
+1. Read `../Documentation~/DOCUMENT_FORMAT.md` and validate against `../UIW.schema.json`.
 2. Ask for the requested screen, target platforms/aspect ratios, reference resolution, interaction intent, existing component/script names, and available asset/component catalog when those facts are not present.
 3. Treat the provided component catalog as authoritative for component type, assembly, serialized property paths, enums, asset references and known package requirements. Do not invent classes, fields, event methods, scene objects or assets.
 4. If a referenced package/component is unavailable, describe the missing dependency rather than generating a fake substitute. Input backend/package choice belongs to the project owner.

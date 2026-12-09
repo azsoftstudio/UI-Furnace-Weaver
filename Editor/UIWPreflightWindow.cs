@@ -243,6 +243,7 @@ namespace AZSoftStudio.UIWeaver.Editor
         private VisualElement resultSummary;
         private Label workflowStatus;
         private HelpBox buildActionHelp;
+        private ToolbarButton copyBuildMessageButton;
         private ToolbarButton copyAllErrorsButton;
         private Label readOnlyNote;
         private Label selectionSummary;
@@ -441,7 +442,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             readOnlyNote.style.marginBottom = 10;
             mainContentScroll.Add(readOnlyNote);
 
-            copyAllErrorsButton = new ToolbarButton(CopyAllErrors) { text = "Copy all errors" };
+            copyAllErrorsButton = new ToolbarButton(CopyAllDiagnostics) { text = "Copy diagnostics" };
             copyAllErrorsButton.SetEnabled(false);
             copyAllErrorsButton.style.display = DisplayStyle.None;
 
@@ -479,6 +480,10 @@ namespace AZSoftStudio.UIWeaver.Editor
             buildActionHelp = new HelpBox(string.Empty, HelpBoxMessageType.Info);
             buildActionHelp.style.display = DisplayStyle.None;
             buildFooter.Add(buildActionHelp);
+            copyBuildMessageButton = new ToolbarButton(CopyBuildMessage) { text = "Copy build log" };
+            copyBuildMessageButton.tooltip = "Copy this UIWeaver status with document and Scene context.";
+            copyBuildMessageButton.style.display = DisplayStyle.None;
+            buildFooter.Add(copyBuildMessageButton);
 
             RebuildReport();
         }
@@ -560,7 +565,7 @@ namespace AZSoftStudio.UIWeaver.Editor
                 copyAllErrorsButton?.SetEnabled(false);
                 if (copyAllErrorsButton != null)
                 {
-                    copyAllErrorsButton.text = "Copy all errors";
+                    copyAllErrorsButton.text = "Copy diagnostics";
                     copyAllErrorsButton.style.display = DisplayStyle.None;
                 }
                 diagnosticsFoldout.text = "Issues and checks";
@@ -604,11 +609,11 @@ namespace AZSoftStudio.UIWeaver.Editor
             operationsFoldout.style.display = DisplayStyle.Flex;
             if (buildActionHelp != null)
             {
-                buildActionHelp.text = result.HasErrors
+                SetBuildActionStatus(result.HasErrors
                     ? "The UI cannot be built while errors remain. Select an issue above for its details."
                     : result.Operations.Count == 0
                         ? "No scene changes are needed for this document."
-                        : "Only checked changes are added or updated. The scene is not saved automatically; use Unity Undo to reverse the build.";
+                        : "Only checked changes are added or updated. The scene is not saved automatically; use Unity Undo to reverse the build.", false);
                 buildActionHelp.style.display = DisplayStyle.Flex;
             }
             string documentLabel = source == null ? "(no document)" : source.name;
@@ -622,11 +627,11 @@ namespace AZSoftStudio.UIWeaver.Editor
             };
             AddStatusPanel(state, documentLabel, counts,
                 result.HasErrors ? StatusTone.Error : StatusTone.Success);
-            copyAllErrorsButton?.SetEnabled(errors > 0);
+            copyAllErrorsButton?.SetEnabled(result.Diagnostics.Count > 0);
             if (copyAllErrorsButton != null)
             {
-                copyAllErrorsButton.text = "Copy all errors";
-                copyAllErrorsButton.style.display = errors > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                copyAllErrorsButton.text = "Copy diagnostics";
+                copyAllErrorsButton.style.display = result.Diagnostics.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }
             diagnosticsFoldout.text = result.HasErrors ? "Issues to fix (" + errors + ")" : "Warnings and notes (" + (warnings + infos) + ")";
             diagnosticsFoldout.style.display = result.Diagnostics.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
@@ -1606,7 +1611,7 @@ namespace AZSoftStudio.UIWeaver.Editor
                 return;
             if (EditorApplication.isPlayingOrWillChangePlaymode)
             {
-                buildActionHelp.text = "Exit Play Mode before building so the scene changes can be recorded and undone.";
+                SetBuildActionStatus("Exit Play Mode before building so the scene changes can be recorded and undone.", true);
                 return;
             }
 
@@ -1620,7 +1625,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             catch (Exception exception)
             {
                 if (buildActionHelp != null)
-                    buildActionHelp.text = "UIWeaver could not re-check the document before building (" + exception.GetType().Name + "). Analyze again and review the reported issue.";
+                    SetBuildActionStatus("UIWeaver could not re-check the document before building (" + exception.GetType().Name + "). Analyze again and review the reported issue.", true);
                 return;
             }
             bool stale = source.text != analyzedDocumentText || scene.path != analyzedScenePath ||
@@ -1631,7 +1636,7 @@ namespace AZSoftStudio.UIWeaver.Editor
                 selectedOperationIds.IntersectWith(reviewedSelection);
                 operationList?.Rebuild();
                 UpdateSelectionReview();
-                buildActionHelp.text = "The document or target scene changed since analysis. The plan was refreshed; review the changes and click Build again.";
+                SetBuildActionStatus("The document or target scene changed since analysis. The plan was refreshed; review the changes and click Build again.", true);
                 workflowStatus.text = "PLAN REFRESHED  ·  Review the updated selection before building.";
                 return;
             }
@@ -1639,14 +1644,14 @@ namespace AZSoftStudio.UIWeaver.Editor
             if (refreshed.HasErrors)
             {
                 Analyze();
-                buildActionHelp.text = "The refreshed plan has errors. Resolve them before building.";
+                SetBuildActionStatus("The refreshed plan has errors. Resolve them before building.", true);
                 return;
             }
 
             var selection = new HashSet<string>(selectedOperationIds, StringComparer.Ordinal);
             if (!IsSelectionValid(refreshed, selection, out string selectionError))
             {
-                buildActionHelp.text = selectionError;
+                SetBuildActionStatus(selectionError, true);
                 UpdateSelectionReview();
                 return;
             }
@@ -1657,23 +1662,23 @@ namespace AZSoftStudio.UIWeaver.Editor
             catch (Exception exception)
             {
                 if (buildActionHelp != null)
-                    buildActionHelp.text = "UIWeaver could not prepare these scene changes (" + exception.GetType().Name + "). No scene changes were applied.";
+                    SetBuildActionStatus("UIWeaver could not prepare these scene changes (" + exception.GetType().Name + "). No scene changes were applied.", true);
                 return;
             }
             if (!stepsCreated)
             {
-                buildActionHelp.text = error;
+                SetBuildActionStatus(error, true);
                 return;
             }
 
             buildSelectedButton.SetEnabled(false);
-            buildActionHelp.text = "Building the reviewed selection. You can cancel; cancellation rolls back this build.";
+            SetBuildActionStatus("Building the reviewed selection. You can cancel; cancellation rolls back this build.", false);
             rootVisualElement.SetEnabled(false);
-            UIWBuildProgressWindow.StartBuild(steps, scene, (success, message) =>
+            UIWBuildProgressWindow.StartBuild(steps, scene, AssetDatabase.GetAssetPath(source), (success, message) =>
             {
                 if (rootVisualElement != null) rootVisualElement.SetEnabled(true);
                 UpdateSelectionReview();
-                if (buildActionHelp != null) buildActionHelp.text = message;
+                SetBuildActionStatus(message, true);
                 if (workflowStatus != null) workflowStatus.text = success
                     ? "BUILD COMPLETE  ·  The scene is unsaved; use Unity Undo to revert the build."
                     : "BUILD STOPPED  ·  Review the build result and any issues above.";
@@ -1897,9 +1902,9 @@ namespace AZSoftStudio.UIWeaver.Editor
             }
             if (buildActionHelp != null && result != null && !result.HasErrors && result.Operations.Count > 0)
             {
-                buildActionHelp.text = conflictCount > 0
+                SetBuildActionStatus(conflictCount > 0
                     ? "Include the required scene changes shown above before building."
-                    : "Only checked changes will be applied. The scene will stay unsaved until you save it; use Unity Undo to reverse this build.";
+                    : "Only checked changes will be applied. The scene will stay unsaved until you save it; use Unity Undo to reverse this build.", conflictCount > 0);
             }
             RecalculateHierarchySelectionStates();
             hierarchyList?.Rebuild();
@@ -2830,27 +2835,49 @@ namespace AZSoftStudio.UIWeaver.Editor
             EditorGUIUtility.systemCopyBuffer = FormatDiagnosticForCopy(diagnostic);
         }
 
-        private void CopyAllErrors()
+        private void SetBuildActionStatus(string message, bool copyable)
+        {
+            if (buildActionHelp != null) buildActionHelp.text = message ?? string.Empty;
+            if (copyBuildMessageButton == null) return;
+            copyBuildMessageButton.text = "Copy build log";
+            copyBuildMessageButton.style.display = copyable && !string.IsNullOrWhiteSpace(message) ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        private void CopyBuildMessage()
+        {
+            string message = buildActionHelp == null ? string.Empty : buildActionHelp.text;
+            if (string.IsNullOrWhiteSpace(message)) return;
+            string documentPath = source == null ? "(none)" : AssetDatabase.GetAssetPath(source);
+            Scene scene = SceneManager.GetActiveScene();
+            string schema = result == null || result.Document == null ? "unknown" : result.Document.schemaVersion.ToString();
+            EditorGUIUtility.systemCopyBuffer = "UIWeaver build log\nUnity: " + Application.unityVersion + "\nDocument: " + documentPath +
+                "\nSchema: " + schema + "\nScene: " + (scene.IsValid() ? scene.path : "(none)") + "\nMessage: " + message +
+                "\n";
+            if (copyBuildMessageButton != null) copyBuildMessageButton.text = "Copied";
+        }
+
+        private void CopyAllDiagnostics()
         {
             if (result == null) return;
-            var errors = new List<string>();
+            var diagnostics = new List<string>();
             for (int i = 0; i < result.Diagnostics.Count; i++)
-                if (result.Diagnostics[i] != null && result.Diagnostics[i].Severity == UIWDiagnosticSeverity.Error)
-                    errors.Add(FormatDiagnosticForCopy(result.Diagnostics[i]));
-            if (errors.Count > 0)
+                if (result.Diagnostics[i] != null)
+                    diagnostics.Add(FormatDiagnosticForCopy(result.Diagnostics[i]));
+            if (diagnostics.Count > 0)
             {
-                EditorGUIUtility.systemCopyBuffer = string.Join("\n\n", errors.ToArray());
+                EditorGUIUtility.systemCopyBuffer = string.Join("\n\n---\n\n", diagnostics.ToArray());
                 if (copyAllErrorsButton != null) copyAllErrorsButton.text = "Copied";
             }
         }
 
         private string FormatDiagnosticForCopy(UIWPreflightDiagnostic diagnostic)
         {
-            if (diagnostic == null) return "UIWeaver analysis message (details unavailable).";
+            if (diagnostic == null) return "UIWeaver diagnostic (details unavailable).";
             string documentPath = source == null ? "(none)" : AssetDatabase.GetAssetPath(source);
             string schema = result == null || result.Document == null ? "unknown" : result.Document.schemaVersion.ToString();
-            return "UIWeaver analysis message (" + diagnostic.Severity + ")\nDocument: " + documentPath + "\nSchema: " + schema + "\nCode: " + diagnostic.Code +
-                "\nLocation: " + diagnostic.Location + "\nMessage: " + diagnostic.Message;
+            return "UIWeaver diagnostic (" + diagnostic.Severity + ")\nUnity: " + Application.unityVersion + "\nDocument: " + documentPath + "\nSchema: " + schema + "\nCode: " + diagnostic.Code +
+                "\nLocation: " + diagnostic.Location + "\nMessage: " + diagnostic.Message +
+                "\n";
         }
 
         private int CountDiagnostics(UIWDiagnosticSeverity severity)

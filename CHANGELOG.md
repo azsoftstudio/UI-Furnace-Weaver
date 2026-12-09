@@ -1,6 +1,32 @@
 # UIWeaver Change Log
 
-This file is the standalone history for UIWeaver code and AI-authored document changes. UIW JSON files keep their own semantic `version` field, but do not contain change-log arrays.
+This file records UIWeaver package and example-document changes. UIW JSON files keep their own semantic `version` field, but do not contain change-log arrays.
+
+## 2.5.13 — 2026-12-09 (neutral diagnostics and clearer package layout)
+
+- Renamed clipboard actions and copied content to developer-focused terms such as Copy diagnostics and Copy build log; removed prompt boilerplate from the reports.
+- Rewrote the public README and examples guide with product-first wording, moved technical references and internal development notes into clearly named Unity-excluded folders, and renamed two example documents to describe their contents.
+- Renamed `Examples/Ningem.json` to `Examples/MainMenuFixedSpacing.json` and the timestamped typography sample to `Examples/TypographyStudio.json`; both `.meta` files moved with their documents.
+- Preserved the Unity script and Sprite locations and their metadata. Static reference and diff checks passed; Unity import and visual review remain pending.
+
+## 2.5.12 — 2026-12-09 (build result copy control compile fix)
+
+- Imported `UnityEditor.UIElements` for the build result `ToolbarButton`; the missing namespace caused a compile error in the Editor progress window.
+- Static diff validation passed. Unity recompilation remains for manual Editor verification.
+
+## 2.5.11 — 2026-12-09 (copyable diagnostic reports)
+
+- Added a Copy diagnostics action in the review window. It copies errors, warnings, and notes with document path, schema, diagnostic code, and location.
+- Added copy actions for build/preparation outcomes in the main review window and the build progress result. Copied build reports include document and active Scene context where available.
+- No automatic log files or Console output were added; copying stays explicit and user-controlled.
+- Source changes reviewed and `git diff --check` run. Unity compilation and clipboard/window interaction remain pending manual Editor verification.
+
+## 2.5.10 — 2026-12-09 (schema 4 validation and translator reliability)
+
+- Expanded schema 4 validation for requirements, scene references, Canvas/scaler/raycaster settings, sorting, event bindings, and typed object/component/asset references. Invalid values now report the field and reason before the document can be used.
+- Made hierarchy validation linear by memoizing parent paths, and bounded Unity-bound numeric values to representable float/int ranges in both the runtime validator and schema.
+- Made component type discovery continue when an individual assembly cannot be scanned, preserving usable types from other assemblies and including a diagnostic hint when a requested type is missing.
+- Schema 4 remains unavailable to the scene builder; this change only strengthens its parser/validation path. Static source/schema checks were performed; Unity compilation and Editor scenarios remain pending manual review.
 
 ## 2.5.9 — 2026-12-09 (defensive review and build cleanup)
 
@@ -44,13 +70,13 @@ This file is the standalone history for UIWeaver code and AI-authored document c
 ## 2.5.3 — 2026-12-06 (hierarchy icon compile fix)
 
 - Removed an unnecessary `ScaleMode` assignment from the hierarchy icon. Unity reported the explicitly qualified enum namespace was unavailable; the fixed-size square icon uses the Image control's default scaling.
-- Recorded the root cause and prevention rule in `ERROR_LOG.md`. Unity recompilation still needs confirmation in the Editor.
+- Recorded the root cause and prevention rule in `Development~/ERROR_LOG.md`. Unity recompilation still needs confirmation in the Editor.
 
 ## 2.5.2 — 2026-12-06 (Unity-style hierarchy preview)
 
 - Replaced the flat, text-indented hierarchy preview with a virtualized UI Toolkit `TreeView`, so nested objects have Unity-style indentation and working expand/collapse arrows.
 - Added Unity's built-in GameObject icon to each row and simplified labels to the generated GameObject names, including the builder's `UIW_Canvas` root name.
-- Recorded the hierarchy-preview visual rule in `AGENTS.md`. Unity Editor compilation and visual review still need to be performed by a person.
+- Recorded the hierarchy-preview visual rule in `Development~/AGENTS.md`. Unity Editor compilation and visual review still need to be performed by a person.
 
 ## 2.5.1 — 2026-12-05 (document picker and change details polish)
 
@@ -88,7 +114,7 @@ This file is the standalone history for UIWeaver code and AI-authored document c
 
 - Reframed the Editor window around choosing a UI document, analyzing the active scene, reviewing changes, and building only selected changes.
 - Reordered the main sections so scene changes are primary, the UI hierarchy is secondary, and technical diagnostic codes/IDs are revealed on demand.
-- Rewrote selection, issue, dependency, Undo, and unsaved-scene messages in customer-facing Unity language. Added durable first-run UX rules and recorded the lesson in `ERROR_LOG.md`.
+- Rewrote selection, issue, dependency, Undo, and unsaved-scene messages in customer-facing Unity language. Added durable first-run UX rules and recorded the lesson in `Development~/ERROR_LOG.md`.
 - Unity Editor compilation and rendered appearance have not yet been manually verified.
 
 ## 2.2.0 — 2026-11-09 (schema 4 parsing foundation)
@@ -101,12 +127,12 @@ This file is the standalone history for UIWeaver code and AI-authored document c
 ## 2.1.0 — 2026-11-09 (Phase 4 scope and order clarified)
 
 - Clarified that the current schema 1–3 reviewed-plan builder is only a Phase 4 vertical slice. Multiple/nested Canvases, full RectTransforms/layout, schema 4 parsing/migration, and generic serialized UI property support remain Phase 4 requirements.
-- Split Phase 4 into ordered schema/migration, review-plan, hierarchy/Canvas/layout, generic property/reference, and execution/recovery gates so advanced translator work is not deferred to the AI skill phase.
+- Split Phase 4 into ordered schema/migration, review-plan, hierarchy/Canvas/layout, generic property/reference, and execution/recovery gates so advanced translator work is not deferred to the authoring skill phase.
 - Updated stale roadmap checkpoints to reflect the implemented input-package decoupling and current build slice.
 
 ## 2.0.1 — 2026-11-09 (progress window scene namespace fix)
 
-- Imported `UnityEngine.SceneManagement` in the build progress window so its `Scene` field and method parameter resolve. Recorded the compile error and namespace lesson in `ERROR_LOG.md`.
+- Imported `UnityEngine.SceneManagement` in the build progress window so its `Scene` field and method parameter resolve. Recorded the compile error and namespace lesson in `Development~/ERROR_LOG.md`.
 
 ## 2.0.0 — 2026-11-09 (reviewed-plan build execution)
 
@@ -120,7 +146,7 @@ This file is the standalone history for UIWeaver code and AI-authored document c
 
 - Removed the redundant **Deselect All** button; the mixed-state **Select all changes** toggle handles selecting all, clearing all, and communicating partial selection.
 - Rebuilt the selected-change details as a vertical, content-sized inspector region with wrapped title, summary, target, and dependencies. Removed the HelpBox USS class that had arranged custom detail content horizontally and expanded it into a mostly empty block.
-- Added durable visual review rules and logged the screenshot-confirmed layout failure and its root cause in `AGENTS.md` and `ERROR_LOG.md`.
+- Added durable visual review rules and logged the screenshot-confirmed layout failure and its root cause in `Development~/AGENTS.md` and `Development~/ERROR_LOG.md`.
 
 ## 1.9.3 — 2026-11-09 (selection and inspector review UX)
 
@@ -210,7 +236,7 @@ This file is the standalone history for UIWeaver code and AI-authored document c
 ## 1.5.0 — 2026-11-08 (schema design draft)
 
 - Added a proposed schema 4 format specification, JSON Schema, and responsive menu example covering multiple Canvas-capable object hierarchies, full RectTransforms, generic component IDs/values, asset/object/scene references, package diagnostics, events, and migration rules.
-- Added an internal AI authoring skill draft to evaluate schema clarity. Schema 4 is not implemented; the current parser/build window still supports schema versions 1–3.
+- Added an internal authoring skill draft to evaluate schema clarity. Schema 4 is not implemented; the current parser/build window still supports schema versions 1–3.
 
 ## 1.4.1 — 2026-11-06
 
