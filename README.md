@@ -1,8 +1,8 @@
-# UIWeaver
+# UIWeaver — AI-Friendly Unity UI Prototyping from JSON
 
-**Document-driven native UI for Unity.**
+**Create native Unity uGUI from structured data, review the Scene changes, and iterate without hand-building every object.**
 
-UIWeaver turns a structured UIW document into native uGUI. Review the proposed Scene changes in the Editor, choose what to apply, then build with Unity Undo available.
+UIWeaver is a Unity Editor bridge from supported UIW JSON documents to native uGUI. More than a Unity UI generator from JSON, it provides a review-first prototyping loop: translate a structured design into familiar GameObjects and Components, inspect the proposed hierarchy and Scene changes, and build only what you choose. Documents can be written by hand or drafted with an AI assistant; AI is optional.
 
 | Input | Output | Build control |
 | --- | --- | --- |
@@ -11,7 +11,13 @@ UIWeaver turns a structured UIW document into native uGUI. Review the proposed S
 > **Development status:**<br>
 > This is an **early development version, not a final release**. Bugs, incomplete features, and compatibility issues are expected; the tool has not been verified as production-ready. The review planner and Scene builder currently support UIW schema versions **1–3**. Schema 4 can be parsed and validated, but cannot yet be reviewed or built. The currently checked host setup is Unity **6000.3.16f1** with UGUI **2.0.0**; broader compatibility has not been verified.
 
-## Get started
+## From AI-generated UI ideas to Unity prototypes
+
+Ask an AI assistant to draft a UIW JSON document for a menu, HUD, settings screen, dashboard, or another interface. UIWeaver translates supported documents into native uGUI and presents the proposed Scene changes before anything is built. This can reduce repetitive object setup and shorten the loop from idea to a working prototype.
+
+Structured documents also make it easier to revise a prompt or layout and explore alternate concepts. Keep different concepts in separate UIW documents and review/build them in Unity; a dedicated side-by-side comparison view and temporary preview workflow are not available yet. You can author the same documents without AI.
+
+## Install and build a Unity UI
 
 1. Add the `UI Furnace Weaver` folder under your Unity project's `Assets` directory and wait for Unity to import it.
 2. Open **Tools → UI Weaver → Document Builder**.
@@ -21,7 +27,7 @@ UIWeaver turns a structured UIW document into native uGUI. Review the proposed S
 
 **Try the dashboard:** open [`Examples/ComplexDashboard.json`](Examples/ComplexDashboard.json) and follow the [examples guide](Examples/README.md).
 
-## What it supports today
+## Unity uGUI generation features
 
 | Area | Current support |
 | --- | --- |
@@ -34,20 +40,20 @@ UIWeaver turns a structured UIW document into native uGUI. Review the proposed S
 
 Compatible third-party Components can use the generic component path when they are already compiled in the project and their required objects and serialized values can be represented. See [component binding](Documentation~/SCRIPT_BINDING.md) for current limits. Prefab-only setup and unsupported serialization may need a package-specific adapter.
 
-## Format and compatibility
+## UIW JSON format and Unity compatibility
 
 UIW documents are JSON files with a format marker, a `schemaVersion`, and a content `version`. `schemaVersion` identifies the document structure; `version` tracks revisions to that interface. The package [change log](CHANGELOG.md) is separate from each document.
 
 Schema 4 describes the planned generic object/component model, including full RectTransforms and Canvas settings. These features are **not available through Build yet**. See the [document format reference](Documentation~/DOCUMENT_FORMAT.md) and [JSON Schema](UIW.schema.json).
 
-## Current limits
+## Current feature limits
 
 - The current builder uses one Screen Space Overlay Canvas and the schema 1–3 layout model.
 - Full anchor/pivot configuration, responsive CanvasScaler options, multiple or nested Canvases, and layout-driven structures await schema 4 implementation.
 - Generic component configuration supports selected Unity-serialized field shapes. A document cannot compile C# source, invoke arbitrary methods, or access non-serialized runtime state.
 - Existing UI export, reverse UI-to-document translation, and scoped document updates are future work after the forward builder is stable.
 
-## Documentation
+## UIWeaver documentation
 
 - [Examples guide](Examples/README.md)
 - [Document format](Documentation~/DOCUMENT_FORMAT.md)

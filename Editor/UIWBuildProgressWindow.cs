@@ -26,8 +26,10 @@ namespace AZSoftStudio.UIWeaver.Editor
         private Label currentOperation;
         private Label resultLabel;
         private UnityEngine.UIElements.Button cancelButton;
-        private ToolbarButton copyResultButton;
+        private UnityEngine.UIElements.Button copyResultButton;
         private string resultForClipboard;
+        private VisualElement actionRow;
+        private IVisualElementScheduledItem successCloseSchedule;
 
         internal static bool IsRunning { get { return Running; } }
 
@@ -53,6 +55,8 @@ namespace AZSoftStudio.UIWeaver.Editor
                 Undo.SetCurrentGroupName("Build UIWeaver UI");
 
                 UIWBuildProgressWindow window = GetWindow<UIWBuildProgressWindow>(true, "Building UI", true);
+                window.successCloseSchedule?.Pause();
+                window.successCloseSchedule = null;
                 ActiveWindow = window;
                 window.minSize = new Vector2(360, 145);
                 window.maxSize = new Vector2(760, 145);
@@ -104,14 +108,17 @@ namespace AZSoftStudio.UIWeaver.Editor
             resultLabel = new Label();
             resultLabel.style.whiteSpace = WhiteSpace.Normal;
             rootVisualElement.Add(resultLabel);
-            copyResultButton = new ToolbarButton(CopyResult) { text = "Copy build log" };
+            copyResultButton = new UnityEngine.UIElements.Button(CopyResult) { text = "Copy build log" };
             copyResultButton.style.display = DisplayStyle.None;
-            copyResultButton.style.alignSelf = Align.FlexEnd;
-            rootVisualElement.Add(copyResultButton);
+            actionRow = new VisualElement();
+            actionRow.style.flexDirection = FlexDirection.Row;
+            actionRow.style.justifyContent = Justify.FlexEnd;
+            actionRow.style.marginTop = 6;
+            actionRow.Add(copyResultButton);
             cancelButton = new UnityEngine.UIElements.Button(RequestCancel) { text = "Cancel" };
-            cancelButton.style.alignSelf = Align.FlexEnd;
-            cancelButton.style.marginTop = 6;
-            rootVisualElement.Add(cancelButton);
+            cancelButton.style.marginLeft = 4;
+            actionRow.Add(cancelButton);
+            rootVisualElement.Add(actionRow);
             Refresh();
         }
 
@@ -258,6 +265,11 @@ namespace AZSoftStudio.UIWeaver.Editor
                 }
                 window.minSize = new Vector2(360, 190);
                 window.maxSize = new Vector2(760, 190);
+                if (success && window.rootVisualElement != null)
+                {
+                    window.successCloseSchedule?.Pause();
+                    window.successCloseSchedule = window.rootVisualElement.schedule.Execute(window.Close).StartingIn(1200);
+                }
             }
         }
 

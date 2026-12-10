@@ -1,5 +1,85 @@
 # UIWeaver Technical Decisions
 
+## 2026-12-10 — Improve hierarchy icon contrast in the light theme
+
+**Decision:** Apply a restrained dark tint to the UI Hierarchy GameObject and Canvas icons in the light Editor theme, and leave them untinted in the dark theme.
+
+**Reasoning:** The default GameObject icon had too little contrast against the light hierarchy background. A theme-specific icon tint addresses legibility while preserving Unity's familiar icon and native hierarchy styling.
+
+**Boundary:** Verify the result in the Unity light and dark themes, including selected rows and Canvas entries.
+
+## 2026-12-10 — Describe AI as an optional prototyping path
+
+**Decision:** Position UIWeaver as an AI-friendly Unity UI prototyping bridge from supported UIW JSON to native uGUI, while stating that AI is optional and users review Scene changes before building. Explain reduced repetitive setup and document-driven iteration, and label dedicated side-by-side comparison and temporary preview as future work.
+
+**Reasoning:** The product value includes turning AI-drafted UI concepts into Unity prototypes and revising them quickly, not only translating files. Honest limits preserve trust while describing the intended design exploration workflow.
+
+**Boundary:** Current planner and builder support schema 1–3; do not imply schema 4 Canvas/layout features or a built-in multi-variant comparison tool are available.
+
+## 2026-12-10 — Keep action colors in the hierarchy and README keywords natural
+
+**Decision:** Use green Add and amber Update status only in UI Hierarchy rows; keep the Inspector's Change value neutral. Write the public README with a concise, descriptive title and natural phrases such as Unity UI generator, JSON-to-uGUI, and Unity Editor tool. Do not add keyword lists or claim search rank.
+
+**Reasoning:** Hierarchy coloring supports scanning many planned objects, while repeating it in the Inspector drew attention away from the actual property preview. Clear product wording helps users and repository search understand the package without keyword stuffing. Search position depends on platform indexing and repository metadata beyond README text.
+
+**Boundary:** The README describes current schema 1–3 build support and existing schema 4 limits accurately. Search visibility is not guaranteed by a README edit.
+
+## 2026-12-10 — Make the Inspector preview recognizable and preserve build outcomes
+
+**Decision:** Place Unity's built-in Inspector icon before the Inspector heading. Tint the Inspector Change value field with the theme-aware semantic color: muted green for Add and muted amber for Update. After successful builds, leave the progress window open for 1.2 seconds to show the result, then close it. Keep failed or canceled build windows open with their result and copy action available.
+
+**Reasoning:** The icon helps users recognize the familiar Inspector preview, and the tinted value field makes the selected object's planned action easy to scan. A brief success result confirms completion without leaving a redundant window open; failures need to remain available for diagnosis.
+
+**Boundary:** The delay uses the UI Toolkit scheduler on the shown window. Confirm exact timing, icon availability, and colors in both Editor themes; canceled and failed paths must remain open.
+
+## 2026-12-10 — Use semantic color for Add and Update status
+
+**Decision:** Show Add operations in the existing theme-aware success color and Update operations in the theme-aware warning/amber color. Apply the same semantic color to the operation status at the right of each hierarchy row and to the Inspector's Change value. Align the `Read only` Inspector note to the far right of the heading row.
+
+**Reasoning:** These restrained status colors follow the existing error/warning/success palette and let users scan the plan without reading every row. Keeping the same cues in the Inspector makes the selected hierarchy status easy to confirm.
+
+**Boundary:** Other actions keep their normal Editor text color. Check contrast in both Unity themes and at narrow docked widths.
+
+## 2026-12-10 — Put the selection fraction beside the hierarchy title
+
+**Decision:** Display only the selected/total fraction (for example, `81 / 81`) at the right edge of the `UI Hierarchy` title row. Set the Document Builder `EditorWindow.minSize` to 480 × 520 pixels in `CreateGUI`, keeping it a minimum constraint rather than changing the initial/default window size.
+
+**Reasoning:** The hierarchy context explains the fraction, while removing the words “changes included” keeps it compact. A minimum width preserves the picker and selection controls; a minimum height protects the stacked hierarchy/Inspector panes and fixed Build footer from collapsing into an unusable layout.
+
+**Boundary:** Verify the minimum size, right alignment, and fraction at normal and docked Editor layouts. Unity may apply different resizing behavior to docked windows.
+
+## 2026-12-10 — Use text for a static selection count
+
+**Decision:** Show the included/total change count as one compact, theme-native label beneath the selection controls. Let the Select All checkbox's checked, mixed, and empty states communicate the visual selection state. Do not use a progress bar for a selection summary.
+
+**Reasoning:** A progress bar suggests an operation advancing toward completion. In the rendered window, a width-limited full blue bar looked clipped and competed with Build. The checkbox already provides the state cue, so the count needs only a short textual confirmation.
+
+**Boundary:** Keep the count visible once, and check wrapping in the Unity Editor at narrow docked widths.
+
+## 2026-12-10 — Keep the analyzed review header compact
+
+**Decision:** In the analyzed state, use the status summary for readiness and diagnostic counts, then show only the target Scene before the review section. Keep the first-run subtitle and read-only analysis explanation before analysis. Name the outer foldout `Review changes`, leaving `UI Hierarchy` to label its actual pane. Show diagnostic totals in the status badges and the selected/total change count once in a compact, width-limited included-change meter; do not repeat those counts in foldout headings or status badges.
+
+**Reasoning:** The screenshot showed a second instruction after the readiness summary, a completed-analysis note repeating the read-only explanation, diagnostic/plan totals repeated in foldouts and badges, and two nested labels both describing the hierarchy. These compete with the actual review surface. The compact header keeps status, target, and action in a clear order.
+
+**Boundary:** Keep first-run guidance visible before analysis. Check the saved window and docked layouts in Unity to ensure the reduced header still makes the next action obvious.
+
+## 2026-12-09 — Show selection coverage once, with a clear group action (superseded 2026-12-10)
+
+**Decision:** Keep the review section title free of changing totals. Show selected/total changes once in a compact native `ProgressBar` immediately below the selection controls, with no explanatory paragraph. Use a standard labeled `Select group` button to open a native `GenericDropdownMenu` whose checkmarks reflect fully selected groups.
+
+**Reasoning:** The prior section repeated the same count in the title and a long sentence, making the control area noisy. A small meter gives both a numeric count and a fast visual read. A standard button makes group selection easier to recognize than the flat toolbar menu while preserving Unity's theme and menu behavior.
+
+**Boundary:** Superseded by the 2026-12-10 decision to use a compact text count; the ProgressBar looked like build progress in the rendered window.
+
+## 2026-12-09 — Keep review actions visually attached to their content
+
+**Decision:** Use Unity's toolbar styling only inside a `Toolbar`; use standard labeled buttons for contextual actions. Place per-diagnostic copy beside the selected diagnostic details and report/build-log copy at the lower right after the content it copies. Put group selection in the same native toolbar as the hierarchy's bulk-selection control.
+
+**Reasoning:** Toolbar-style controls outside a toolbar can look flat and detached. A copy action is easiest to find after reading the message it applies to; aligning it to the section's lower right keeps it secondary and predictable. The hierarchy selection toolbar is the natural context for all/group selection.
+
+**Boundary:** Keep active-theme native control styling. Do not add hard-coded colors, one-off button chrome, or a separate copy toolbar.
+
 ## 2026-12-09 — Make diagnostics explicit and easy to share
 
 **Decision:** Keep diagnostics in the UIWeaver review window and add an explicit clipboard action for the complete diagnostic report, plus per-item copy and copy actions for build outcomes. Include document/Scene context and stable diagnostic codes where available. Do not silently create log files or rely on Console output when developers need to share a report.

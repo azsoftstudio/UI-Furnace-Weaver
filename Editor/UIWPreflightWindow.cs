@@ -236,15 +236,16 @@ namespace AZSoftStudio.UIWeaver.Editor
         private TreeView hierarchyList;
         private ListView operationList;
         private ToolbarSearchField operationSearchField;
-        private ToolbarMenu buildGroupMenu;
+        private UnityEngine.UIElements.Button buildGroupButton;
         private Toggle selectAllToggle;
         private List<UIWHierarchyEntry> hierarchyEntries;
         private Texture hierarchyGameObjectIcon;
         private VisualElement resultSummary;
-        private Label workflowStatus;
         private HelpBox buildActionHelp;
-        private ToolbarButton copyBuildMessageButton;
-        private ToolbarButton copyAllErrorsButton;
+        private VisualElement buildMessageActions;
+        private UnityEngine.UIElements.Button copyBuildMessageButton;
+        private UnityEngine.UIElements.Button copyAllDiagnosticsButton;
+        private UnityEngine.UIElements.Button copySelectedDiagnosticButton;
         private Label readOnlyNote;
         private Label selectionSummary;
         private HelpBox selectionDependencyHelp;
@@ -342,6 +343,7 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         public void CreateGUI()
         {
+            minSize = new Vector2(480f, 520f);
             rootVisualElement.Clear();
             rootVisualElement.style.flexDirection = FlexDirection.Column;
             rootVisualElement.style.minHeight = 0;
@@ -430,31 +432,24 @@ namespace AZSoftStudio.UIWeaver.Editor
             resultSummary.style.marginBottom = 4;
             mainContentScroll.Add(resultSummary);
 
-            workflowStatus = new Label();
-            workflowStatus.style.unityFontStyleAndWeight = FontStyle.Bold;
-            workflowStatus.style.marginTop = 4;
-            workflowStatus.style.marginBottom = 4;
-            mainContentScroll.Add(workflowStatus);
-
             readOnlyNote = new Label();
             readOnlyNote.style.fontSize = 12;
             readOnlyNote.style.opacity = 0.72f;
-            readOnlyNote.style.marginBottom = 10;
+            readOnlyNote.style.marginBottom = 6;
             mainContentScroll.Add(readOnlyNote);
 
-            copyAllErrorsButton = new ToolbarButton(CopyAllDiagnostics) { text = "Copy diagnostics" };
-            copyAllErrorsButton.SetEnabled(false);
-            copyAllErrorsButton.style.display = DisplayStyle.None;
+            copyAllDiagnosticsButton = new UnityEngine.UIElements.Button(CopyAllDiagnostics) { text = "Copy all diagnostics" };
+            copyAllDiagnosticsButton.SetEnabled(false);
+            copyAllDiagnosticsButton.style.display = DisplayStyle.None;
 
             diagnosticsFoldout = new Foldout { text = "Issues and checks", value = false };
             diagnosticsFoldout.RegisterValueChangedCallback(evt =>
             {
                 if (evt.newValue) EnsureDiagnosticList();
             });
-            diagnosticsFoldout.Add(copyAllErrorsButton);
             mainContentScroll.Add(diagnosticsFoldout);
 
-            operationsFoldout = new Foldout { text = "UI hierarchy and changes", value = false };
+            operationsFoldout = new Foldout { text = "Review changes", value = false };
             operationsFoldout.RegisterValueChangedCallback(evt =>
             {
                 if (evt.newValue) EnsureOperationList();
@@ -480,10 +475,15 @@ namespace AZSoftStudio.UIWeaver.Editor
             buildActionHelp = new HelpBox(string.Empty, HelpBoxMessageType.Info);
             buildActionHelp.style.display = DisplayStyle.None;
             buildFooter.Add(buildActionHelp);
-            copyBuildMessageButton = new ToolbarButton(CopyBuildMessage) { text = "Copy build log" };
+            buildMessageActions = new VisualElement();
+            buildMessageActions.style.flexDirection = FlexDirection.Row;
+            buildMessageActions.style.justifyContent = Justify.FlexEnd;
+            buildMessageActions.style.marginTop = 4;
+            copyBuildMessageButton = new UnityEngine.UIElements.Button(CopyBuildMessage) { text = "Copy build log" };
             copyBuildMessageButton.tooltip = "Copy this UIWeaver status with document and Scene context.";
-            copyBuildMessageButton.style.display = DisplayStyle.None;
-            buildFooter.Add(copyBuildMessageButton);
+            buildMessageActions.style.display = DisplayStyle.None;
+            buildMessageActions.Add(copyBuildMessageButton);
+            buildFooter.Add(buildMessageActions);
 
             RebuildReport();
         }
@@ -541,13 +541,12 @@ namespace AZSoftStudio.UIWeaver.Editor
         {
             if (resultSummary == null) return;
             if (readOnlyNote != null)
-                readOnlyNote.text = "Target scene: " + SceneManager.GetActiveScene().name + ". Analyzing does not change this scene.";
+                readOnlyNote.text = result == null
+                    ? "Analysis checks the document and open scene. It does not change the scene."
+                    : "Target scene: " + SceneManager.GetActiveScene().name;
             if (result == null)
             {
                 UpdateReviewHeaderHeight(rootVisualElement.resolvedStyle.height);
-                if (workflowStatus != null) workflowStatus.text = source == null
-                    ? "Choose a UI document to continue."
-                    : "Select Proceed to Review to check this document against the active scene.";
                 if (reviewButton != null)
                 {
                     reviewButton.text = "Proceed to Review";
@@ -555,23 +554,22 @@ namespace AZSoftStudio.UIWeaver.Editor
                 }
                 if (buildSelectedButton != null) buildSelectedButton.style.display = DisplayStyle.None;
                 if (buildActionHelp != null) buildActionHelp.style.display = DisplayStyle.None;
+                if (buildMessageActions != null) buildMessageActions.style.display = DisplayStyle.None;
                 diagnosticsFoldout.style.display = DisplayStyle.None;
                 operationsFoldout.style.display = DisplayStyle.None;
                 resultSummary.Clear();
                 AddStatusPanel(source == null ? "CHOOSE A UI FILE" : "READY FOR REVIEW",
                     source == null ? "Select a JSON UI document above to begin." : source.name,
                     null, StatusTone.Neutral);
-                if (readOnlyNote != null) readOnlyNote.text = "Analysis checks the document and open scene. It does not change the scene.";
-                copyAllErrorsButton?.SetEnabled(false);
-                if (copyAllErrorsButton != null)
+                copyAllDiagnosticsButton?.SetEnabled(false);
+                if (copyAllDiagnosticsButton != null)
                 {
-                    copyAllErrorsButton.text = "Copy diagnostics";
-                    copyAllErrorsButton.style.display = DisplayStyle.None;
+                    copyAllDiagnosticsButton.text = "Copy all diagnostics";
+                    copyAllDiagnosticsButton.style.display = DisplayStyle.None;
                 }
                 diagnosticsFoldout.text = "Issues and checks";
-                operationsFoldout.text = "UI hierarchy and changes";
+                operationsFoldout.text = "Review changes";
                 diagnosticsFoldout.contentContainer.Clear();
-                diagnosticsFoldout.Add(copyAllErrorsButton);
                 operationsFoldout.contentContainer.Clear();
                 diagnosticsFoldout.value = false;
                 operationsFoldout.value = false;
@@ -601,10 +599,6 @@ namespace AZSoftStudio.UIWeaver.Editor
                 reviewButton.SetEnabled(source != null);
             }
             string state = result.HasErrors ? "FIX ISSUES FIRST" : "READY TO BUILD";
-            if (workflowStatus != null)
-                workflowStatus.text = result.HasErrors
-                    ? "Fix the issues listed below before building. Select an issue to read how to resolve it."
-                    : "Review the UI hierarchy and include the changes you want applied to the open scene.";
             if (buildSelectedButton != null) buildSelectedButton.style.display = DisplayStyle.Flex;
             operationsFoldout.style.display = DisplayStyle.Flex;
             if (buildActionHelp != null)
@@ -622,28 +616,20 @@ namespace AZSoftStudio.UIWeaver.Editor
             {
                 errors + " errors",
                 warnings + " warnings",
-                infos + " notes",
-                result.Operations.Count + " changes"
+                infos + " notes"
             };
             AddStatusPanel(state, documentLabel, counts,
                 result.HasErrors ? StatusTone.Error : StatusTone.Success);
-            copyAllErrorsButton?.SetEnabled(result.Diagnostics.Count > 0);
-            if (copyAllErrorsButton != null)
+            copyAllDiagnosticsButton?.SetEnabled(result.Diagnostics.Count > 0);
+            if (copyAllDiagnosticsButton != null)
             {
-                copyAllErrorsButton.text = "Copy diagnostics";
-                copyAllErrorsButton.style.display = result.Diagnostics.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                copyAllDiagnosticsButton.text = "Copy all diagnostics";
+                copyAllDiagnosticsButton.style.display = result.Diagnostics.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }
-            diagnosticsFoldout.text = result.HasErrors ? "Issues to fix (" + errors + ")" : "Warnings and notes (" + (warnings + infos) + ")";
+            diagnosticsFoldout.text = result.HasErrors ? "Issues to fix" : "Warnings and notes";
             diagnosticsFoldout.style.display = result.Diagnostics.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
-            int elementCount = result.Document == null || result.Document.elements == null ? 0 : result.Document.elements.Count;
-            int generatedButtonLabels = 0;
-            if (result.Document != null && result.Document.elements != null)
-                for (int i = 0; i < result.Document.elements.Count; i++)
-                    if (result.Document.elements[i] != null && result.Document.elements[i].type == "Button") generatedButtonLabels++;
-            int hierarchyCount = elementCount + generatedButtonLabels + (result.Document != null && result.Document.canvas != null ? 1 : 0);
-            operationsFoldout.text = "UI hierarchy and changes (" + hierarchyCount + " objects · " + result.Operations.Count + " changes)";
+            operationsFoldout.text = "Review changes";
             diagnosticsFoldout.contentContainer.Clear();
-            diagnosticsFoldout.Add(copyAllErrorsButton);
             operationsFoldout.contentContainer.Clear();
             diagnosticList = null;
             hierarchyList = null;
@@ -710,6 +696,12 @@ namespace AZSoftStudio.UIWeaver.Editor
             };
             diagnosticsFoldout.Add(diagnosticList);
             diagnosticsFoldout.Add(diagnosticDetail);
+            var diagnosticActions = new VisualElement();
+            diagnosticActions.style.flexDirection = FlexDirection.Row;
+            diagnosticActions.style.justifyContent = Justify.FlexEnd;
+            diagnosticActions.style.marginTop = 4;
+            diagnosticActions.Add(copyAllDiagnosticsButton);
+            diagnosticsFoldout.Add(diagnosticActions);
             RenderDiagnosticDetail();
         }
 
@@ -726,15 +718,6 @@ namespace AZSoftStudio.UIWeaver.Editor
             summary.style.textOverflow = TextOverflow.Ellipsis;
             summary.style.fontSize = 12;
             row.Add(summary);
-            var copy = new ToolbarButton { name = "copy", text = "Copy details" };
-            copy.clicked += () =>
-            {
-                UIWPreflightDiagnostic diagnostic = row.userData as UIWPreflightDiagnostic;
-                if (diagnostic == null) return;
-                CopyDiagnostic(diagnostic);
-                copy.text = "Copied";
-            };
-            row.Add(copy);
             return row;
         }
 
@@ -750,19 +733,13 @@ namespace AZSoftStudio.UIWeaver.Editor
                 summary.text = diagnostic.Severity + ": " + (diagnostic.Message ?? "No message provided.");
                 summary.tooltip = diagnostic.Message ?? string.Empty;
             }
-            ToolbarButton copy = row.Q<ToolbarButton>("copy");
-            if (copy != null)
-            {
-                copy.SetEnabled(true);
-                copy.text = "Copy details";
-                copy.tooltip = "Copy this message with its Unity location and code.";
-            }
         }
 
         private void RenderDiagnosticDetail()
         {
             if (diagnosticDetail == null) return;
             diagnosticDetail.Clear();
+            copySelectedDiagnosticButton = null;
             if (selectedDiagnostic == null) return;
             var detail = new HelpBox(selectedDiagnostic.Message, ToHelpBoxType(selectedDiagnostic.Severity));
             diagnosticDetail.Add(detail);
@@ -773,6 +750,14 @@ namespace AZSoftStudio.UIWeaver.Editor
             var technical = new Foldout { text = "Unity diagnostic code", value = false };
             technical.Add(new Label(selectedDiagnostic.Code));
             diagnosticDetail.Add(technical);
+            var detailActions = new VisualElement();
+            detailActions.style.flexDirection = FlexDirection.Row;
+            detailActions.style.justifyContent = Justify.FlexEnd;
+            detailActions.style.marginTop = 4;
+            copySelectedDiagnosticButton = new UnityEngine.UIElements.Button(CopySelectedDiagnostic) { text = "Copy issue" };
+            copySelectedDiagnosticButton.tooltip = "Copy this diagnostic with its Unity, document, and location details.";
+            detailActions.Add(copySelectedDiagnosticButton);
+            diagnosticDetail.Add(detailActions);
         }
 
         private void EnsureHierarchyList()
@@ -1138,7 +1123,13 @@ namespace AZSoftStudio.UIWeaver.Editor
             Label state = row.Q<Label>("hierarchy-state");
             if (hierarchyGameObjectIcon == null)
                 hierarchyGameObjectIcon = EditorGUIUtility.ObjectContent(null, typeof(GameObject)).image;
-            if (icon != null) icon.image = hierarchyGameObjectIcon;
+            if (icon != null)
+            {
+                icon.image = hierarchyGameObjectIcon;
+                icon.tintColor = EditorGUIUtility.isProSkin
+                    ? Color.white
+                    : new Color(0.62f, 0.62f, 0.62f, 1f);
+            }
             if (label != null) label.text = entry == null ? string.Empty : entry.DisplayName ?? "(unnamed)";
             int selected = entry == null ? 0 : entry.SelectedOperationCount;
             UIWPlannedOperation primary = GetPrimaryOperation(entry);
@@ -1156,10 +1147,27 @@ namespace AZSoftStudio.UIWeaver.Editor
             {
                 state.text = entry != null && entry.IsGenerated ? "GENERATED" : primary == null || string.IsNullOrEmpty(primary.Kind) ? string.Empty : primary.Kind.ToUpperInvariant();
                 state.tooltip = primary == null ? string.Empty : primary.DisplaySummary ?? string.Empty;
+                StatusTone? actionTone = entry == null || entry.IsGenerated ? (StatusTone?)null : GetOperationActionTone(primary);
+                state.style.color = StyleKeyword.Null;
+                state.style.unityFontStyleAndWeight = FontStyle.Normal;
+                state.style.opacity = actionTone.HasValue ? 1f : 0.74f;
+                if (actionTone.HasValue)
+                {
+                    Color accent;
+                    GetStatusColors(actionTone.Value, out accent, out _);
+                    state.style.color = accent;
+                    state.style.unityFontStyleAndWeight = FontStyle.Bold;
+                }
             }
-            if (icon != null) icon.image = entry != null && entry.IsCanvas
-                ? GetInspectorTypeIcon(typeof(UnityEngine.Canvas))
-                : hierarchyGameObjectIcon;
+            if (icon != null)
+            {
+                icon.image = entry != null && entry.IsCanvas
+                    ? GetInspectorTypeIcon(typeof(UnityEngine.Canvas))
+                    : hierarchyGameObjectIcon;
+                icon.tintColor = EditorGUIUtility.isProSkin
+                    ? Color.white
+                    : new Color(0.62f, 0.62f, 0.62f, 1f);
+            }
         }
 
         private void EnsureOperationList()
@@ -1172,9 +1180,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             operationsFoldout.contentContainer.style.flexShrink = 1;
             operationsFoldout.contentContainer.style.minHeight = 0;
             operationsFoldout.contentContainer.style.minWidth = 0;
-            var selectionBar = new VisualElement();
-            selectionBar.style.flexDirection = FlexDirection.Row;
-            selectionBar.style.alignItems = Align.Center;
+            var selectionBar = new Toolbar();
             selectionBar.style.marginBottom = 4;
             selectAllToggle = new Toggle("Include all changes");
             selectAllToggle.tooltip = "Include every planned change. Clear the toggle to omit all changes; a mixed mark means only some are included.";
@@ -1184,9 +1190,10 @@ namespace AZSoftStudio.UIWeaver.Editor
                 SetAllOperationsSelected(evt.newValue);
             });
             selectionBar.Add(selectAllToggle);
-            buildGroupMenu = CreateBuildGroupMenu();
-            buildGroupMenu.style.marginLeft = 8;
-            selectionBar.Add(buildGroupMenu);
+            buildGroupButton = CreateBuildGroupButton();
+            buildGroupButton.style.marginLeft = 6;
+            buildGroupButton.style.flexShrink = 0;
+            selectionBar.Add(buildGroupButton);
             operationsFoldout.Add(selectionBar);
 
             hierarchyPane = new VisualElement();
@@ -1194,10 +1201,27 @@ namespace AZSoftStudio.UIWeaver.Editor
             hierarchyPane.style.minWidth = 0;
             hierarchyPane.style.minHeight = 0;
             hierarchyPane.style.flexShrink = 1;
+
+            var hierarchyTitleRow = new VisualElement();
+            hierarchyTitleRow.style.flexDirection = FlexDirection.Row;
+            hierarchyTitleRow.style.alignItems = Align.Center;
+            hierarchyTitleRow.style.minWidth = 0;
+            hierarchyTitleRow.style.marginBottom = 3;
             var hierarchyHeading = new Label("UI Hierarchy");
             hierarchyHeading.style.unityFontStyleAndWeight = FontStyle.Bold;
-            hierarchyHeading.style.marginBottom = 3;
-            hierarchyPane.Add(hierarchyHeading);
+            hierarchyHeading.style.flexShrink = 0;
+            hierarchyTitleRow.Add(hierarchyHeading);
+            var hierarchyTitleSpacer = new VisualElement();
+            hierarchyTitleSpacer.style.flexGrow = 1;
+            hierarchyTitleRow.Add(hierarchyTitleSpacer);
+            selectionSummary = new Label("0 / 0");
+            selectionSummary.tooltip = "Selected planned changes / total planned changes.";
+            selectionSummary.style.fontSize = 11;
+            selectionSummary.style.opacity = 0.72f;
+            selectionSummary.style.flexShrink = 0;
+            selectionSummary.style.unityTextAlign = TextAnchor.MiddleRight;
+            hierarchyTitleRow.Add(selectionSummary);
+            hierarchyPane.Add(hierarchyTitleRow);
 
             var toolbar = new Toolbar();
             toolbar.style.flexShrink = 0;
@@ -1224,13 +1248,29 @@ namespace AZSoftStudio.UIWeaver.Editor
             inspectorTitleRow.style.flexDirection = FlexDirection.Row;
             inspectorTitleRow.style.alignItems = Align.Center;
             inspectorTitleRow.style.marginBottom = 3;
+            string inspectorIconName = EditorGUIUtility.isProSkin ? "d_UnityEditor.InspectorWindow" : "UnityEditor.InspectorWindow";
+            Texture inspectorIconTexture = EditorGUIUtility.IconContent(inspectorIconName).image;
+            if (inspectorIconTexture == null)
+                inspectorIconTexture = EditorGUIUtility.IconContent(EditorGUIUtility.isProSkin
+                    ? "UnityEditor.InspectorWindow"
+                    : "d_UnityEditor.InspectorWindow").image;
+            var inspectorIcon = new Image { image = inspectorIconTexture, tooltip = "Inspector" };
+            inspectorIcon.style.width = 16;
+            inspectorIcon.style.height = 16;
+            inspectorIcon.style.marginRight = 4;
+            inspectorIcon.pickingMode = PickingMode.Ignore;
+            inspectorTitleRow.Add(inspectorIcon);
             var inspectorHeading = new Label("Inspector");
             inspectorHeading.style.unityFontStyleAndWeight = FontStyle.Bold;
             inspectorTitleRow.Add(inspectorHeading);
-            var readOnlyStatus = new Label("Read-only preview");
-            readOnlyStatus.style.marginLeft = 8;
+            var inspectorTitleSpacer = new VisualElement();
+            inspectorTitleSpacer.style.flexGrow = 1;
+            inspectorTitleRow.Add(inspectorTitleSpacer);
+            var readOnlyStatus = new Label("Read only");
             readOnlyStatus.style.fontSize = 10;
             readOnlyStatus.style.opacity = 0.68f;
+            readOnlyStatus.style.flexShrink = 0;
+            readOnlyStatus.style.unityTextAlign = TextAnchor.MiddleRight;
             inspectorTitleRow.Add(readOnlyStatus);
             inspectorPane.Add(inspectorTitleRow);
 
@@ -1244,14 +1284,9 @@ namespace AZSoftStudio.UIWeaver.Editor
             inspectorScroll.contentContainer.style.width = Length.Percent(100);
             inspectorPane.Add(inspectorScroll);
 
-            selectionSummary = new Label();
-            selectionSummary.style.marginTop = 4;
-            selectionSummary.style.whiteSpace = WhiteSpace.Normal;
-            operationsFoldout.Add(selectionSummary);
             selectionDependencyHelp = new HelpBox(string.Empty, HelpBoxMessageType.Warning);
             selectionDependencyHelp.style.display = DisplayStyle.None;
             operationsFoldout.Add(selectionDependencyHelp);
-            selectionSummary.style.flexShrink = 0;
             selectionDependencyHelp.style.flexShrink = 0;
 
             operationDetail = new VisualElement();
@@ -1319,9 +1354,10 @@ namespace AZSoftStudio.UIWeaver.Editor
                 BuildReviewSplit(false);
         }
 
-        private ToolbarMenu CreateBuildGroupMenu()
+        private UnityEngine.UIElements.Button CreateBuildGroupButton()
         {
-            var menu = new ToolbarMenu { text = "Build groups" };
+            var menu = new UnityEngine.UIElements.Button { text = operationsByGroup.Count == 0 ? "No groups" : "Select group  ▾" };
+            menu.tooltip = "Select or clear all planned changes in a named document group.";
             if (operationsByGroup.Count == 0)
             {
                 menu.SetEnabled(false);
@@ -1329,28 +1365,31 @@ namespace AZSoftStudio.UIWeaver.Editor
                 return menu;
             }
             menu.SetEnabled(!result.HasErrors);
-            foreach (KeyValuePair<string, List<UIWPlannedOperation>> pair in operationsByGroup)
+            menu.clicked += () =>
             {
-                string key = pair.Key;
-                string label = pair.Value.Count > 0 ? pair.Value[0].SelectionGroupLabel : key;
-                menu.menu.AppendAction(label, action =>
+                var dropdown = new GenericDropdownMenu();
+                foreach (KeyValuePair<string, List<UIWPlannedOperation>> pair in operationsByGroup)
                 {
-                    List<UIWPlannedOperation> group;
-                    if (!operationsByGroup.TryGetValue(key, out group)) return;
+                    string key = pair.Key;
+                    string label = pair.Value.Count > 0 ? pair.Value[0].SelectionGroupLabel : key;
                     int selectedCount = 0;
-                    for (int i = 0; i < group.Count; i++) if (selectedOperationIds.Contains(group[i].Id)) selectedCount++;
-                    SetBuildGroupSelected(key, selectedCount != group.Count);
-                    hierarchyList?.Rebuild();
-                    UpdateSelectionReview();
-                }, action =>
-                {
-                    List<UIWPlannedOperation> group;
-                    if (!operationsByGroup.TryGetValue(key, out group)) return DropdownMenuAction.Status.Disabled;
-                    int selectedCount = 0;
-                    for (int i = 0; i < group.Count; i++) if (selectedOperationIds.Contains(group[i].Id)) selectedCount++;
-                    return selectedCount == group.Count ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal;
-                });
-            }
+                    for (int i = 0; i < pair.Value.Count; i++)
+                        if (selectedOperationIds.Contains(pair.Value[i].Id)) selectedCount++;
+                    bool isSelected = pair.Value.Count > 0 && selectedCount == pair.Value.Count;
+                    dropdown.AddItem(label, isSelected, _ =>
+                    {
+                        List<UIWPlannedOperation> group;
+                        if (!operationsByGroup.TryGetValue(key, out group)) return;
+                        int currentSelectedCount = 0;
+                        for (int i = 0; i < group.Count; i++)
+                            if (selectedOperationIds.Contains(group[i].Id)) currentSelectedCount++;
+                        SetBuildGroupSelected(key, currentSelectedCount != group.Count);
+                        hierarchyList?.Rebuild();
+                        UpdateSelectionReview();
+                    }, null);
+                }
+                dropdown.DropDown(menu.worldBound, rootVisualElement, DropdownMenuSizeMode.Auto);
+            };
             return menu;
         }
 
@@ -1637,7 +1676,6 @@ namespace AZSoftStudio.UIWeaver.Editor
                 operationList?.Rebuild();
                 UpdateSelectionReview();
                 SetBuildActionStatus("The document or target scene changed since analysis. The plan was refreshed; review the changes and click Build again.", true);
-                workflowStatus.text = "PLAN REFRESHED  ·  Review the updated selection before building.";
                 return;
             }
 
@@ -1679,9 +1717,6 @@ namespace AZSoftStudio.UIWeaver.Editor
                 if (rootVisualElement != null) rootVisualElement.SetEnabled(true);
                 UpdateSelectionReview();
                 SetBuildActionStatus(message, true);
-                if (workflowStatus != null) workflowStatus.text = success
-                    ? "BUILD COMPLETE  ·  The scene is unsaved; use Unity Undo to revert the build."
-                    : "BUILD STOPPED  ·  Review the build result and any issues above.";
             });
         }
 
@@ -1852,7 +1887,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             if (selectionSummary == null) return;
             int total = result == null ? 0 : result.Operations.Count;
             int selectedCount = result == null ? 0 : selectedOperationIds.Count;
-            selectionSummary.text = selectedCount + " of " + total + " changes included. Object toggles include nested UI parts; custom scripts can be selected separately.";
+            selectionSummary.text = selectedCount + " / " + total;
             if (selectAllToggle != null)
             {
                 selectAllToggle.SetValueWithoutNotify(total > 0 && selectedCount == total);
@@ -2636,6 +2671,16 @@ namespace AZSoftStudio.UIWeaver.Editor
             return operation.Kind;
         }
 
+        private static StatusTone? GetOperationActionTone(UIWPlannedOperation operation)
+        {
+            if (operation == null) return null;
+            if (operation.Kind == "Add" || operation.Kind == "Add component" || operation.Kind == "Unity dependency")
+                return StatusTone.Success;
+            if (operation.Kind == "Update" || operation.Kind == "Update component")
+                return StatusTone.Warning;
+            return null;
+        }
+
         private static string ShortTypeName(string fullName)
         {
             if (string.IsNullOrWhiteSpace(fullName)) return "Component";
@@ -2771,7 +2816,7 @@ namespace AZSoftStudio.UIWeaver.Editor
                     StatusTone countTone = StatusTone.Neutral;
                     if (i == 0) countTone = CountDiagnostics(UIWDiagnosticSeverity.Error) == 0 ? StatusTone.Success : StatusTone.Error;
                     else if (i == 1 && CountDiagnostics(UIWDiagnosticSeverity.Warning) > 0) countTone = StatusTone.Warning;
-                    else if (i == 3) countTone = StatusTone.Info;
+                    else if (i == 2) countTone = StatusTone.Info;
                     AddCountBadge(countRow, counts[i], countTone);
                 }
                 details.Add(countRow);
@@ -2835,12 +2880,20 @@ namespace AZSoftStudio.UIWeaver.Editor
             EditorGUIUtility.systemCopyBuffer = FormatDiagnosticForCopy(diagnostic);
         }
 
+        private void CopySelectedDiagnostic()
+        {
+            if (selectedDiagnostic == null) return;
+            CopyDiagnostic(selectedDiagnostic);
+            if (copySelectedDiagnosticButton != null) copySelectedDiagnosticButton.text = "Copied";
+        }
+
         private void SetBuildActionStatus(string message, bool copyable)
         {
             if (buildActionHelp != null) buildActionHelp.text = message ?? string.Empty;
             if (copyBuildMessageButton == null) return;
             copyBuildMessageButton.text = "Copy build log";
-            copyBuildMessageButton.style.display = copyable && !string.IsNullOrWhiteSpace(message) ? DisplayStyle.Flex : DisplayStyle.None;
+            if (buildMessageActions != null)
+                buildMessageActions.style.display = copyable && !string.IsNullOrWhiteSpace(message) ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private void CopyBuildMessage()
@@ -2866,7 +2919,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             if (diagnostics.Count > 0)
             {
                 EditorGUIUtility.systemCopyBuffer = string.Join("\n\n---\n\n", diagnostics.ToArray());
-                if (copyAllErrorsButton != null) copyAllErrorsButton.text = "Copied";
+                if (copyAllDiagnosticsButton != null) copyAllDiagnosticsButton.text = "Copied";
             }
         }
 

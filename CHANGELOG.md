@@ -2,6 +2,69 @@
 
 This file records UIWeaver package and example-document changes. UIW JSON files keep their own semantic `version` field, but do not contain change-log arrays.
 
+## 2.5.25 — 2026-12-10 (Light theme hierarchy icon contrast)
+
+- Darkened the UI Hierarchy GameObject and Canvas icons in Unity's light Editor theme; retained their normal appearance in the dark theme.
+- Source review and `git diff --check` only. Confirm icon contrast in the Unity light theme.
+
+## 2.5.24 — 2026-12-10 (AI-friendly prototyping positioning)
+
+- Expanded the public README to explain the optional AI-to-UIW-JSON workflow, rapid native uGUI prototyping, iteration, and exploring alternative concepts.
+- Marked dedicated side-by-side comparison and temporary preview as unavailable so the product story stays aligned with current capabilities.
+- Source review and diff checks only; external search position is not guaranteed.
+
+## 2.5.23 — 2026-12-10 (Inspector color correction and README discoverability)
+
+- Kept Add/Update semantic colors in UI Hierarchy rows and restored the Inspector Change field to the standard neutral property style.
+- Updated the public README title and opening description to clearly identify UIWeaver as a Unity UI generator from JSON, with accurate workflow, feature, and compatibility wording.
+- Source review and diff checks only; Unity visual review and external search ranking are not verified or guaranteed.
+
+## 2.5.22 — 2026-12-10 (Inspector cues and successful build close)
+
+- Added Unity's built-in Inspector icon to the Inspector heading and tinted the Change value field with the theme-aware Add/Update status background as well as its semantic text color.
+- Successful builds now show their completed result briefly and close the progress window after 1.2 seconds. Failed and canceled builds remain open for review or copying.
+- Source review and diff checks only; Unity icon rendering and the build-window timing need manual Editor verification.
+
+## 2.5.21 — 2026-12-10 (Inspector status cues)
+
+- Colored Add statuses with the theme-aware success tone and Update statuses with the theme-aware warning tone in both the UI hierarchy and Inspector change value.
+- Right-aligned the Inspector's `Read only` label opposite its heading and removed `preview` from the text.
+- Source review and diff checks only; Unity rendering still needs manual verification.
+
+## 2.5.20 — 2026-12-10 (hierarchy selection count and minimum size)
+
+- Moved the selected/total count to the right side of the UI Hierarchy heading and shortened it to a fraction such as `81 / 81`.
+- Set the Document Builder minimum window size to 480 × 520 so the review panes, controls, and fixed build footer retain usable space when resized.
+- Source review and diff checks only; docked and resized window behavior needs manual Unity review.
+
+## 2.5.19 — 2026-12-10 (compact selection count)
+
+- Removed the width-limited blue selection progress bar, which looked clipped and could be mistaken for build progress. The all/partial/none toggle remains the visual state; a concise count sits beneath the selection controls.
+- Source review and diff checks only; Unity visual review remains manual.
+
+## 2.5.18 — 2026-12-10 (review header hierarchy)
+
+- Removed the repeated instructional line from the analyzed state, reduced the completed-analysis note to the target Scene, renamed the outer review section to avoid repeating the inner UI Hierarchy heading, and removed duplicate diagnostic and change totals from section headings/status badges.
+- Kept the selected/total count in one compact, width-limited meter below the selection controls.
+- Source review and diff checks only; confirm visual balance in the Unity Editor.
+
+## 2.5.17 — 2026-12-09 (current dropdown API)
+
+- Replaced the deprecated `GenericDropdownMenu.DropDown` overload with the `DropdownMenuSizeMode.Auto` overload documented for the host Unity 6000.3 line.
+- Static diff validation only; Unity recompilation remains pending Editor verification.
+
+## 2.5.16 — 2026-12-09 (selection review clarity)
+
+- Removed duplicated object/change totals from the review foldout title and replaced the explanatory paragraph with a compact included-changes meter.
+- Changed the group selector from a flat toolbar menu to a labeled button with a native Unity dropdown, preserving per-group checked state and toggle behavior.
+- Source review and diff checks only; Unity compilation and rendered layout still need manual Editor verification.
+
+## 2.5.15 — 2026-12-09 (review action placement and native control styling)
+
+- Moved the group selector into the Unity hierarchy selection toolbar, replaced detached toolbar-style copy actions with standard labeled buttons, and placed copy actions after their diagnostic/build content at the lower right.
+- Added a per-issue copy action in the diagnostic details and retained a separate whole-report copy action.
+- Source/layout review completed; Unity compilation and visual review are pending manual Editor verification.
+
 ## 2.5.14 — 2026-12-09 (early development status notice)
 
 - Clarified in the public README that UIWeaver is not a final or production-verified release and that bugs, incomplete features, and compatibility issues are expected.

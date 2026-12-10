@@ -11,7 +11,6 @@ namespace AZSoftStudio.UIWeaver.Editor
         {
             UIWPreflightWindow window = EditorWindow.GetWindow<UIWPreflightWindow>();
             window.titleContent = new GUIContent("UI Weaver");
-            window.minSize = new Vector2(440f, 360f);
             window.SetDocument(Selection.activeObject as TextAsset);
             window.Show();
         }

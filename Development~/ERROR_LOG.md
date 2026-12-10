@@ -1,5 +1,85 @@
 # UIWeaver Error Log
 
+## 2026-12-10 — GameObject icons blended into the light hierarchy
+
+- **Failure:** The GameObject icon was difficult to distinguish from the hierarchy background in Unity's light Editor theme.
+- **Root cause:** The default Editor icon texture was used without a light-theme contrast adjustment.
+- **Correction:** Applied a restrained dark tint to hierarchy GameObject and Canvas icons in the light theme; kept the dark theme untinted.
+- **Verification:** Source review and `git diff --check` only. Unity light/dark visual verification remains with the user.
+- **Prevention:** Check custom hierarchy icons against both Unity Editor themes, especially low-contrast built-in glyphs.
+
+## 2026-12-10 — Inspector action tint pulled focus from the preview
+
+- **Failure:** Add/Update colors and a tinted background were applied to the Inspector's Change field as well as the hierarchy, making the Inspector action look like an unrelated callout.
+- **Root cause:** I interpreted the request for status colors as applying them to every presentation of the operation.
+- **Correction:** Removed semantic coloring from the Inspector Change value; Add/Update colors remain only on the hierarchy status labels.
+- **Verification:** Source review and `git diff --check` only. The user will visually check dark and light Editor themes.
+- **Prevention:** Keep hierarchy scan colors scoped to hierarchy rows unless the user requests colored Inspector values.
+
+## 2026-12-10 — Inspector action color and build completion were hard to scan
+
+- **Failure:** Add/Update were only differentiated by text color in the Change value, the Inspector heading lacked Unity's familiar icon, and successful build windows stayed open like failed builds.
+- **Root cause:** The Inspector action reused the generic property field surface, and the progress window treated every terminal result as a manual-close state.
+- **Correction:** Added a theme-aware tinted field for Add/Update, the built-in Inspector icon, and a 1.2-second auto-close only for successful builds.
+- **Verification:** Source review and `git diff --check` only. Unity compile, icon rendering, theme contrast, and success/failure window behavior need Editor verification.
+- **Prevention:** Keep success and failure completion behavior distinct; preserve the failure report, and use native theme-aware controls for Editor status cues.
+
+## 2026-12-10 — Add and Update states were not visually distinguishable
+
+- **Failure:** Hierarchy rows and the Inspector used neutral text for Add and Update, so users had to read each status instead of scanning the plan.
+- **Root cause:** The existing semantic status palette was only used for diagnostics and summary badges, not for planned operation actions.
+- **Correction:** Reused the theme-aware success tone for Add and warning tone for Update in both locations. Right-aligned the Inspector's concise `Read only` label.
+- **Verification:** Source review and `git diff --check` only; visual contrast needs Unity Editor review in light and dark themes.
+- **Prevention:** Reuse semantic status tones consistently across the hierarchy and Inspector, and verify both themes before claiming visual completion.
+
+## 2026-12-10 — Selection count was detached from the hierarchy
+
+- **Failure:** The count sat beneath the selection toolbar as a standalone sentence, so it looked like another description instead of a hierarchy status.
+- **Root cause:** The count was placed beside the controls that change selection rather than beside the hierarchy it summarizes, and included unnecessary wording.
+- **Correction:** Moved it to the right side of the `UI Hierarchy` title row as a short fraction. Set a 480 × 520 minimum window size so the review layout has a usable lower bound.
+- **Verification:** Source review and `git diff --check` only. Unity visual review of alignment and resizing remains pending.
+- **Prevention:** Place compact counts next to the section they summarize and define the EditorWindow minimum from the actual pane/footer layout.
+
+## 2026-12-10 — Selection count looked like clipped build progress
+
+- **Failure:** The selection summary rendered as a blue progress bar that stopped at an arbitrary width, making it look clipped and like build progress.
+- **Root cause:** I treated selection coverage as a progress percentage and constrained the bar width without seeing the resulting Unity rendering.
+- **Correction:** Removed the progress bar and kept a concise included/total label. The existing Select All checkbox continues to communicate all, partial, or no selection.
+- **Verification:** Confirmed the supplied Unity screenshot shows the width-limited bar; source diff validation only after the correction. The corrected window needs a Unity visual check.
+- **Prevention:** Do not use progress controls for static selection summaries. Use rendered evidence before choosing a custom width for Editor controls.
+
+## 2026-12-10 — Review header repeated guidance and hierarchy labels
+
+- **Failure:** The analyzed window placed a full instruction and an analysis read-only sentence beneath a readiness card, repeated diagnostic and change counts across badges, foldout headings, and the selection meter, then used both `UI hierarchy and changes` and `UI Hierarchy` for nested section titles.
+- **Root cause:** First-run guidance remained visible after analysis, and the foldout title described the content pane instead of its review task.
+- **Correction:** Removed the redundant analyzed-state instruction, reduced the scene note to the target name, renamed the foldout `Review changes`, removed repeated counts from headings/badges, and constrained the selection meter width.
+- **Verification:** Source and diff review only. The updated layout has not been rendered in Unity in this turn.
+- **Prevention:** Review the entire information hierarchy from window title through content pane, and remove instructions once the current state and controls already communicate the next step.
+
+## 2026-12-09 — Deprecated GenericDropdownMenu overload
+
+- **Failure:** Unity emitted CS0618 for `GenericDropdownMenu.DropDown(Rect, VisualElement, bool)`.
+- **Root cause:** The menu used the older anchored-width overload instead of the current sizing-mode API available in the host Unity 6000.3 version.
+- **Correction:** Switched to `DropDown(Rect, VisualElement, DropdownMenuSizeMode.Auto)`, preserving the button anchor width while allowing longer group labels to fit.
+- **Verification:** Checked the 6000.3 API documentation and ran `git diff --check`; Unity compilation still needs confirmation.
+- **Prevention:** Verify Editor API signatures against the host Unity version when adding UI Toolkit calls, and address deprecation warnings before considering the feature complete.
+
+## 2026-12-09 — Selection summary repeated counts and obscured group selection
+
+- **Failure:** The review heading and a long paragraph repeated object/change counts, while the group selector's flat toolbar appearance made it easy to miss.
+- **Root cause:** The count was presented as static prose instead of a single selection-state indicator, and a toolbar menu looked like secondary toolbar text.
+- **Correction:** Removed counts from the heading, replaced the paragraph with a compact included-changes meter, and presented group selection as a labeled button opening a native dropdown.
+- **Verification:** Source/diff review only. Unity compilation and rendered review remain for manual Editor verification.
+- **Prevention:** Show each changing count once, pair it with the selection control it describes, and verify action affordance in Unity at normal and docked sizes.
+
+## 2026-12-09 — Review and copy controls looked detached from their context
+
+- **Failure:** The group selector looked hidden/flat, and copy actions looked like isolated square or toolbar fragments. The report-level copy action appeared before the diagnostic content it applied to.
+- **Root cause:** Toolbar controls were placed in ordinary content containers, and actions were laid out independently of their associated details.
+- **Correction:** Put the group menu in a native `Toolbar`; use standard labeled buttons; place selected-issue copy inside the detail section and whole-report/build-log actions at the lower right after their content.
+- **Verification:** Source/layout review and diff checks only. The actual Unity Editor appearance has not been visually checked; the user must review the diagnostics section, hierarchy toolbar, and completed build window at normal and docked sizes.
+- **Prevention:** Follow native Unity control context, keep actions next to the content they affect, and request a rendered Editor review before claiming layout completion.
+
 ## 2026-12-09 — Build progress window could not resolve ToolbarButton
 
 - **Failure:** Unity reported that `ToolbarButton` could not be found in `UIWBuildProgressWindow.cs`.
