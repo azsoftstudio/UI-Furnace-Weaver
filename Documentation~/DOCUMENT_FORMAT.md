@@ -1,6 +1,6 @@
 # UIW Document Format — Schema 4 Draft
 
-**Status (2026-12-09):** Schema 4 has a runtime JSON value tree with parse, preserve, serialize, and semantic document-validation support, including hierarchy, Canvas/scaler settings, typed references, and event endpoints. Migration from schemas 1–3, project-aware reference resolution, review-plan integration, and Scene building are not complete. The current review planner and builder accept schemas 1–3 only. [`UIW.schema.json`](../UIW.schema.json) describes the intended schema contract; it is not proof that every rule is implemented at runtime.
+**Status (2026-12-11):** Schema 4 parsing, lossless JSON value preservation, structural validation, review-plan integration, project-aware type/asset checks, Scene-reference assignment, and an incremental Scene builder are implemented as an initial translator. It handles object hierarchy, RectTransforms, multiple/nested Canvas settings, compatible compiled Components, supported serialized values/references—including explicit GameObject, RectTransform, Component, asset, and Scene references—and reviewed persistent UnityEvent bindings. Schema 1–3 documents remain supported by their existing path. Schema 4 migration from schemas 1–3 is not implemented. The current binder does not cover every Unity serialization feature or arbitrary prefab/custom-serializer workflows, and the JSON Schema is documentation—not proof every runtime rule is fully equivalent.
 
 **Current-schema additive field:** The implemented schema 1–3 reader also accepts optional `buildGroup` on an element. This backward-compatible Editor-review label groups related selectable changes and does not affect the generated UI. It is documented here for the authoring contract but does not make the rest of this schema 4 draft supported.
 
@@ -20,7 +20,7 @@
 ## Version fields
 
 - `format` is the literal discriminator `uiw`.
-- `schemaVersion` identifies the document structure. Schema 4 is the planned canonical model; the current builder does **not** support building it yet.
+- `schemaVersion` identifies the document structure. Schema 4 is the current generic object model; schemas 1–3 remain accepted through their legacy translator. Older schemas are not automatically migrated to schema 4.
 - `version` is the document author's content revision in `MAJOR.MINOR.PATCH`. A format migration that preserves interface meaning may leave this content version unchanged. Content changes use the normal content revision policy.
 - The standalone package [`CHANGELOG.md`](../CHANGELOG.md) records package and example changes. It is not embedded in a UIW document.
 
@@ -133,11 +133,12 @@ Reserved reference value shapes:
 { "$asset": { "guid": "32-hex-unity-asset-guid", "fileId": "local-file-id", "type": "UnityEngine.Sprite" } }
 { "$builtinAsset": { "resourcePath": "LegacyRuntime.ttf", "type": "UnityEngine.Font" } }
 { "$object": { "objectId": "document-object-id" } }
+{ "$transform": { "objectId": "document-object-id" } }
 { "$component": { "componentId": "document-component-id" } }
 { "$sceneReference": "mainCamera" }
 ```
 
-Asset GUID + local file ID identifies assets and sub-assets without relying on a path that changes when moved. `fileId` is a string to avoid integer precision loss in external tooling. A project scanner can show the asset path as readable diagnostic context. Built-in resources use a separate explicit reference and are validated against the targeted Unity version. Document object/component references must resolve within the same document. Scene references are explicitly declared by key in `sceneReferences`, carry an expected Unity object/component type, and must be mapped by the user in the Editor when they cannot be resolved from the project context. UIWeaver must not guess a manager or scene object.
+Asset GUID + local file ID identifies assets and sub-assets without relying on a path that changes when moved. `fileId` is a string to avoid integer precision loss in external tooling. A project scanner can show the asset path as readable diagnostic context. Built-in resources use a separate explicit reference and are validated against the targeted Unity version. `$object` references a document GameObject, `$transform` references its RectTransform, and `$component` references a declared Component ID; these must resolve within the same document. The transform reference supports native UGUI slots such as ScrollRect content/viewports and Slider fill/handle RectTransforms. Scene references are explicitly declared by key in `sceneReferences`, carry an expected Unity object/component type, and must be mapped by the user in the Editor when they cannot be resolved from the project context. UIWeaver must not guess a manager or scene object.
 
 The target is the complete Unity-serialized field surface that can be represented and assigned safely: primitives, enums, nested structs, arrays/lists, and UnityEngine.Object references, through adapter-defined JSON shapes. The component model stays open; support is not limited to UI control types. The contract is to preserve a supported serialized value exactly. If a field shape cannot be represented, validation/migration must report its component and property path and block the affected operation instead of silently resetting or dropping the value. Arbitrary runtime C# setters/methods and nonserialized state are outside serialized configuration. `[SerializeReference]` managed polymorphic fields, persistent UnityEvent wiring, and package-defined custom serialization require explicit adapters before they can be claimed as supported.
 
@@ -168,19 +169,19 @@ Events are declarative links between a Unity serialized event and a public compa
 ]
 ```
 
-The precise event-path resolution is a builder adapter concern. Existing listeners are preserved unless the user explicitly selects a reviewed removal/replacement operation. Rebuilding must not duplicate UIWeaver listeners. Event targets may refer to a document object or a declared scene reference. Directly serialized UnityEvent fields on components are also component properties and must follow the same preservation/validation rules.
+The current builder supports reviewed persistent UnityEvent listener additions for compatible serialized UnityEvent fields. Existing listeners are preserved, and an identical target/method binding is not added twice; this implementation does not yet update an existing listener when only its static argument or call state differs, nor does it offer reviewed listener removal/replacement. Event targets may refer to a document component or an assigned scene reference. These limits should be resolved before claiming full UnityEvent parity.
 
 ## Migration from schema versions 1–3
 
 Migration occurs in memory before validation/build and does not silently rewrite the source file. The user may explicitly save the migrated document as a separate operation later; source overwrite is not part of automatic migration. Migration changes representation only: it must preserve values, hierarchy, component order, references, and behavior wherever the target schema can express them. It must not “improve” or normalize UI behavior as a side effect. If equivalence cannot be established, emit a diagnostic and block the affected build/save operation until the user resolves it; never silently discard data or claim a lossless migration.
 
-- **v1 Text/Button:** Create a v4 Canvas object from `canvas`; map each source element to a v4 object with the same stable ID and parent relation. Convert legacy centered position/size to centered anchors/pivot plus `sizeDelta`. Map Text to `UnityEngine.UI.Text` fields (`m_Text`, `m_FontSize`, `m_Color`, `m_Alignment`, `m_RaycastTarget`) and the legacy built-in font reference. Map Button to `UnityEngine.UI.Image` + `UnityEngine.UI.Button`, with a child stretched `Text` label matching current builder behavior. Give every synthesized ID a deterministic UUIDv5 derived from a fixed UIWeaver migration namespace, the source element ID, and a role discriminator (for example `button-label`); detect collisions and fail migration rather than generating a random ID. Preserve empty Button labels by creating a disabled/blank label, not by rejecting the button.
+- **v1 Text/Button:** Create a v4 Canvas object from `canvas`; map each source element to a v4 object with the same stable ID and parent relation. Convert legacy centered position/size to centered anchors/pivot plus `sizeDelta`. Map Text to `UnityEngine.UI.Text` fields (`m_Text`, `m_FontData.m_FontSize`, `m_Color`, `m_FontData.m_Alignment`, `m_RaycastTarget`) and the legacy built-in font reference. Map Button to `UnityEngine.UI.Image` + `UnityEngine.UI.Button`, with a child stretched `Text` label matching current builder behavior. Give every synthesized ID a deterministic UUIDv5 derived from a fixed UIWeaver migration namespace, the source element ID, and a role discriminator (for example `button-label`); detect collisions and fail migration rather than generating a random ID. Preserve empty Button labels by creating a disabled/blank label, not by rejecting the button.
 - **v2 Image:** Apply v1 conversion and convert `spritePath` into an asset reference using Unity's asset database to resolve GUID/local file ID. If the asset is missing or not a Sprite, migration reports an error rather than retaining a guessed reference.
 - **v3 generic Node/components:** Apply the generic object conversion, retain component ordering/serialized field values and legacy `scripts` as components (legacy `scripts` before `components`, matching current builder application order), and translate legacy asset paths to asset references when resolvable. Derive missing component IDs deterministically from the stable owner ID, source list (`scripts` or `components`), and source index; resolve legacy type-based component references during the same migration pass. Existing v4 IDs are never regenerated.
 - Preserve document `version` if the migrated interface meaning does not change. The migration result uses `schemaVersion: 4` in memory and reports all conversions/warnings.
 - Do not assume every v3 typed value can be losslessly converted: unsupported values, ambiguous component types, and unresolved scene/asset references become explicit migration diagnostics. No partial build follows a failed migration.
 
-This migration behavior is a design contract for Phase 2 implementation; no migrator is implemented by this specification.
+This migration behavior remains a design contract; no migrator is implemented yet.
 
 ## Semantic validation beyond JSON Schema
 

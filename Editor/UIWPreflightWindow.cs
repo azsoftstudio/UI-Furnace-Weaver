@@ -19,6 +19,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             public int TreeId;
             public string DisplayName;
             public bool IsCanvas;
+            public bool IsSceneRoot;
             public bool IsGenerated;
             public UIWElement Element;
             public UIWPlannedOperation BackingOperation;
@@ -215,6 +216,9 @@ namespace AZSoftStudio.UIWeaver.Editor
         }
 
         private TextAsset source;
+        private Foldout sceneReferencesFoldout;
+        private readonly Dictionary<string, UnityEngine.Object> sceneReferenceAssignments = new Dictionary<string, UnityEngine.Object>(StringComparer.Ordinal);
+        private string sceneReferenceDocumentText;
         private UIWPreflightResult result;
         private ScrollView mainContentScroll;
         private TwoPaneSplitView reviewSplitView;
@@ -438,6 +442,10 @@ namespace AZSoftStudio.UIWeaver.Editor
             readOnlyNote.style.marginBottom = 6;
             mainContentScroll.Add(readOnlyNote);
 
+            sceneReferencesFoldout = new Foldout { text = "Scene References", value = true };
+            sceneReferencesFoldout.style.display = DisplayStyle.None;
+            mainContentScroll.Add(sceneReferencesFoldout);
+
             copyAllDiagnosticsButton = new UnityEngine.UIElements.Button(CopyAllDiagnostics) { text = "Copy all diagnostics" };
             copyAllDiagnosticsButton.SetEnabled(false);
             copyAllDiagnosticsButton.style.display = DisplayStyle.None;
@@ -493,7 +501,13 @@ namespace AZSoftStudio.UIWeaver.Editor
             try
             {
                 Scene scene = SceneManager.GetActiveScene();
-                result = UIWPreflight.Analyze(source, scene);
+                string currentText = source == null ? null : source.text;
+                if (!string.Equals(currentText, sceneReferenceDocumentText, StringComparison.Ordinal))
+                {
+                    sceneReferenceAssignments.Clear();
+                    sceneReferenceDocumentText = currentText;
+                }
+                result = UIWPreflight.Analyze(source, scene, sceneReferenceAssignments);
                 analyzedDocumentText = source == null ? null : source.text;
                 analyzedScenePath = scene.path;
                 analyzedSceneHandle = scene.handle;
@@ -512,6 +526,7 @@ namespace AZSoftStudio.UIWeaver.Editor
                     Message = "Analysis stopped due to an Editor error: " + exception.GetType().Name + ": " + exception.Message
                 });
             }
+            RefreshSceneReferenceControls();
             selectedDiagnostic = null;
             selectedOperation = null;
             selectedOperationIds.Clear();
@@ -535,6 +550,38 @@ namespace AZSoftStudio.UIWeaver.Editor
             diagnosticsBuilt = false;
             operationsBuilt = false;
             RebuildReport();
+        }
+
+        private void RefreshSceneReferenceControls()
+        {
+            if (sceneReferencesFoldout == null) return;
+            sceneReferencesFoldout.contentContainer.Clear();
+            UIWDocument document = result == null ? null : result.Document;
+            UIWJsonValue references = document == null || document.schema4 == null ? null : document.schema4.Root.Get("sceneReferences");
+            sceneReferencesFoldout.style.display = references == null || references.Items.Count == 0 ? DisplayStyle.None : DisplayStyle.Flex;
+            if (references == null) return;
+            for (int i = 0; i < references.Items.Count; i++)
+            {
+                UIWJsonValue reference = references.Items[i];
+                string id = reference.Get("id").Scalar;
+                string description = reference.Get("description").Scalar;
+                string typeName = reference.Get("expectedType").Scalar;
+                Type expectedType = string.IsNullOrWhiteSpace(typeName) ? typeof(UnityEngine.Object) : UIWBuildExecutorV4.ResolveUnityType(typeName);
+                var field = new ObjectField(description)
+                {
+                    objectType = expectedType ?? typeof(UnityEngine.Object),
+                    allowSceneObjects = true,
+                    value = sceneReferenceAssignments.ContainsKey(id) ? sceneReferenceAssignments[id] : null
+                };
+                field.tooltip = string.IsNullOrWhiteSpace(typeName) ? "Assign a GameObject or Component from the target Scene." : "Assign a " + ShortTypeName(typeName) + " from the target Scene.";
+                field.RegisterValueChangedCallback(evt =>
+                {
+                    if (evt.newValue == null) sceneReferenceAssignments.Remove(id);
+                    else sceneReferenceAssignments[id] = evt.newValue;
+                    Analyze();
+                });
+                sceneReferencesFoldout.Add(field);
+            }
         }
 
         private void RebuildReport()
@@ -765,12 +812,10 @@ namespace AZSoftStudio.UIWeaver.Editor
             if (hierarchyBuilt || operationsFoldout == null) return;
             hierarchyBuilt = true;
             hierarchyHost?.Clear();
-            if (result == null || result.Document == null || result.Document.schemaVersion == 4 ||
+            if (result == null || result.Document == null ||
                 result.Document.canvas == null || result.Document.elements == null)
             {
-                var unsupported = new Label(result != null && result.Document != null && result.Document.schemaVersion == 4
-                    ? "Schema 4 can be parsed, but this builder cannot preview or apply it yet."
-                    : "Fix the document issues above to view its UI hierarchy.");
+                var unsupported = new Label("Fix the document issues above to view its UI hierarchy.");
                 unsupported.style.whiteSpace = WhiteSpace.Normal;
                 hierarchyHost?.Add(unsupported);
                 return;
@@ -786,39 +831,78 @@ namespace AZSoftStudio.UIWeaver.Editor
             }
             IndexOperations();
             hierarchyEntries = new List<UIWHierarchyEntry>(document.elements.Count + 1);
-            var canvasEntry = new UIWHierarchyEntry
+            UIWHierarchyEntry canvasEntry;
+            UIWHierarchyEntry initialSelectionEntry;
+            if (document.schemaVersion == 4)
             {
-                Id = document.canvas.id,
-                TreeId = 1,
-                DisplayName = "UIW_Canvas",
-                IsCanvas = true,
-                ParentId = null
-            };
-            AddTargetOperations(canvasEntry);
-            hierarchyEntries.Add(canvasEntry);
-
-            for (int i = 0; i < document.elements.Count; i++)
-            {
-                UIWElement element = document.elements[i];
-                // Invalid IDs are reported by preflight and cannot be selected safely in this tree.
-                if (element == null || string.IsNullOrWhiteSpace(element.id)) continue;
-                string parentId = string.IsNullOrEmpty(element.parentId) ? document.canvas.id : element.parentId;
-                var entry = new UIWHierarchyEntry
+                string sceneRootId = "__uiw_scene_root__";
+                while (FindSchema4Object(sceneRootId) != null) sceneRootId += "_";
+                canvasEntry = new UIWHierarchyEntry
                 {
-                    Id = element.id,
-                    TreeId = hierarchyEntries.Count + 1,
-                    DisplayName = ElementName(element),
-                    ParentId = parentId,
-                    Element = element
+                    Id = sceneRootId,
+                    TreeId = 1,
+                    DisplayName = "Scene",
+                    IsSceneRoot = true,
+                    ParentId = null
                 };
-                AddTargetOperations(entry);
-                hierarchyEntries.Add(entry);
+                hierarchyEntries.Add(canvasEntry);
+                initialSelectionEntry = canvasEntry;
+                UIWJsonValue v4Objects = document.schema4.Root.Get("objects");
+                for (int i = 0; i < v4Objects.Items.Count; i++)
+                {
+                    UIWJsonValue obj = v4Objects.Items[i];
+                    string id = obj.Get("id").Scalar;
+                    UIWJsonValue parent = obj.Get("parentId");
+                    string parentId = parent.Kind == UIWJsonValue.ValueKind.Null ? sceneRootId : parent.Scalar;
+                    var entry = new UIWHierarchyEntry
+                    {
+                        Id = id,
+                        TreeId = hierarchyEntries.Count + 1,
+                        DisplayName = obj.Get("name").Scalar,
+                        IsCanvas = obj.Has("canvas"),
+                        ParentId = parentId,
+                        Element = FindDocumentElement(id)
+                    };
+                    AddTargetOperations(entry);
+                    hierarchyEntries.Add(entry);
+                    if (id == document.canvas.id) initialSelectionEntry = entry;
+                }
+            }
+            else
+            {
+                canvasEntry = new UIWHierarchyEntry
+                {
+                    Id = document.canvas.id,
+                    TreeId = 1,
+                    DisplayName = string.IsNullOrWhiteSpace(document.canvas.name) ? "UIW_Canvas" : document.canvas.name,
+                    IsCanvas = true,
+                    ParentId = null
+                };
+                AddTargetOperations(canvasEntry);
+                hierarchyEntries.Add(canvasEntry);
+                for (int i = 0; i < document.elements.Count; i++)
+                {
+                    UIWElement element = document.elements[i];
+                    if (element == null || string.IsNullOrWhiteSpace(element.id)) continue;
+                    string parentId = string.IsNullOrEmpty(element.parentId) ? document.canvas.id : element.parentId;
+                    var entry = new UIWHierarchyEntry
+                    {
+                        Id = element.id,
+                        TreeId = hierarchyEntries.Count + 1,
+                        DisplayName = ElementName(element),
+                        ParentId = parentId,
+                        Element = element
+                    };
+                    AddTargetOperations(entry);
+                    hierarchyEntries.Add(entry);
+                }
+                initialSelectionEntry = canvasEntry;
             }
 
             var entriesById = new Dictionary<string, UIWHierarchyEntry>(StringComparer.Ordinal);
             for (int i = 0; i < hierarchyEntries.Count; i++)
                 if (!string.IsNullOrWhiteSpace(hierarchyEntries[i].Id)) entriesById[hierarchyEntries[i].Id] = hierarchyEntries[i];
-            for (int i = 0; i < document.elements.Count; i++)
+            for (int i = 0; document.schemaVersion != 4 && i < document.elements.Count; i++)
             {
                 UIWElement element = document.elements[i];
                 if (element == null || string.IsNullOrWhiteSpace(element.id) || element.type != "Button") continue;
@@ -845,7 +929,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             for (int i = 0; i < hierarchyEntries.Count; i++)
             {
                 UIWHierarchyEntry entry = hierarchyEntries[i];
-                if (entry.IsGenerated) continue;
+                if (entry.IsGenerated || entry.IsSceneRoot) continue;
                 if (string.IsNullOrEmpty(entry.ParentId)) continue;
                 UIWHierarchyEntry parent;
                 if (entriesById.TryGetValue(entry.ParentId, out parent)) parent.Children.Add(entry);
@@ -930,8 +1014,8 @@ namespace AZSoftStudio.UIWeaver.Editor
             hierarchyHost?.Add(hierarchyList);
             if (selectedHierarchyEntry == null || !visibleTreeIds.Contains(selectedHierarchyEntry.TreeId))
             {
-                selectedHierarchyEntry = canvasEntry;
-                selectedOperation = GetPrimaryOperation(canvasEntry);
+                selectedHierarchyEntry = initialSelectionEntry;
+                selectedOperation = GetPrimaryOperation(initialSelectionEntry);
             }
             hierarchyList.SetSelectionById(selectedHierarchyEntry.TreeId);
             RenderOperationDetail();
@@ -1125,7 +1209,11 @@ namespace AZSoftStudio.UIWeaver.Editor
                 hierarchyGameObjectIcon = EditorGUIUtility.ObjectContent(null, typeof(GameObject)).image;
             if (icon != null)
             {
-                icon.image = hierarchyGameObjectIcon;
+                icon.image = entry != null && entry.IsSceneRoot
+                    ? EditorGUIUtility.IconContent("SceneAsset Icon").image
+                    : entry != null && entry.IsCanvas
+                        ? GetInspectorTypeIcon(typeof(Canvas))
+                        : hierarchyGameObjectIcon;
                 icon.tintColor = EditorGUIUtility.isProSkin
                     ? Color.white
                     : new Color(0.62f, 0.62f, 0.62f, 1f);
@@ -1659,7 +1747,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             UIWPreflightResult refreshed;
             try
             {
-                refreshed = UIWPreflight.Analyze(source, scene);
+                refreshed = UIWPreflight.Analyze(source, scene, sceneReferenceAssignments);
             }
             catch (Exception exception)
             {
@@ -1696,7 +1784,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             List<UIWBuildStep> steps;
             string error;
             bool stepsCreated;
-            try { stepsCreated = UIWBuildExecutor.TryCreateSteps(refreshed.Document, scene, selection, out steps, out error); }
+            try { stepsCreated = UIWBuildExecutor.TryCreateSteps(refreshed.Document, scene, selection, sceneReferenceAssignments, out steps, out error); }
             catch (Exception exception)
             {
                 if (buildActionHelp != null)
@@ -1961,6 +2049,8 @@ namespace AZSoftStudio.UIWeaver.Editor
 
             bool isElementOperation = selectedOperation.Id.StartsWith("element:", StringComparison.Ordinal);
             bool isConfiguredComponent = selectedOperation.Id.StartsWith("configured:", StringComparison.Ordinal);
+            bool isSchema4Component = selectedOperation.Id.StartsWith("v4-component:", StringComparison.Ordinal);
+            bool isSchema4Event = selectedOperation.Id.StartsWith("v4-event:", StringComparison.Ordinal);
             UIWElement targetElement = FindDocumentElement(selectedOperation.TargetId);
             string targetName = targetElement == null ? GetTargetName(selectedOperation) : ElementName(targetElement);
             AddInspectorComponentHeader(targetName, typeof(GameObject));
@@ -1968,15 +2058,21 @@ namespace AZSoftStudio.UIWeaver.Editor
 
             if (isElementOperation && targetElement != null)
             {
+                UIWJsonValue schema4Object = FindSchema4Object(selectedOperation.TargetId);
                 AddInspectorComponentHeader("Rect Transform", typeof(RectTransform));
-                string parentName = string.IsNullOrEmpty(targetElement.parentId)
-                    ? "UIW_Canvas"
-                    : GetDocumentObjectName(targetElement.parentId);
-                AddInspectorRow("Parent", parentName);
-                AddInspectorRow("Anchored Position", FormatInspectorNumber(targetElement.positionX) + ", " + FormatInspectorNumber(targetElement.positionY));
-                AddInspectorRow("Size Delta", FormatInspectorNumber(targetElement.width) + " × " + FormatInspectorNumber(targetElement.height));
-                AddInspectorRow("Anchors", "Min (0.5, 0.5)   Max (0.5, 0.5)");
-                AddInspectorRow("Pivot", "(0.5, 0.5)");
+                if (schema4Object != null)
+                    AddSchema4ObjectPreview(schema4Object);
+                else
+                {
+                    string parentName = string.IsNullOrEmpty(targetElement.parentId)
+                        ? "UIW_Canvas"
+                        : GetDocumentObjectName(targetElement.parentId);
+                    AddInspectorRow("Parent", parentName);
+                    AddInspectorRow("Anchored Position", FormatInspectorNumber(targetElement.positionX) + ", " + FormatInspectorNumber(targetElement.positionY));
+                    AddInspectorRow("Size Delta", FormatInspectorNumber(targetElement.width) + " × " + FormatInspectorNumber(targetElement.height));
+                    AddInspectorRow("Anchors", "Min (0.5, 0.5)   Max (0.5, 0.5)");
+                    AddInspectorRow("Pivot", "(0.5, 0.5)");
+                }
 
                 if (targetElement.type == "Text")
                 {
@@ -2005,21 +2101,67 @@ namespace AZSoftStudio.UIWeaver.Editor
                 AddConfiguredComponentPreviews(targetElement);
                 AddRequiredComponentPreviews(targetElement.id);
             }
+            else if (isSchema4Event)
+            {
+                UIWJsonValue binding = FindSchema4Event(selectedOperation.Id.Substring("v4-event:".Length));
+                AddInspectorComponentHeader("UnityEvent Listener", typeof(UnityEngine.Events.UnityEventBase));
+                if (binding != null)
+                {
+                    AddInspectorRow("Event", binding.Get("source").Get("eventPath").Scalar);
+                    UIWJsonValue target = binding.Get("target");
+                    UIWJsonValue targetComponent = FindSchema4Component(target.Get("componentId").Scalar);
+                    AddInspectorRow("Target method", (targetComponent == null ? "Component" : ShortTypeName(targetComponent.Get("type").Scalar)) + "." + target.Get("method").Scalar);
+                    AddInspectorRow("Call mode", binding.Get("mode").Scalar);
+                    AddInspectorRow("Call state", binding.Get("callState").Scalar);
+                    if (binding.Has("argument")) AddInspectorRow("Argument", FormatSchema4Value(binding.Get("argument")));
+                }
+            }
             else if (result != null && result.Document != null && result.Document.canvas != null && selectedOperation.TargetId == result.Document.canvas.id)
             {
+                UIWJsonValue schema4CanvasObject = FindSchema4Object(selectedOperation.TargetId);
                 AddInspectorComponentHeader("Rect Transform", typeof(RectTransform));
-                AddInspectorRow("Size", "Follows Canvas");
-                AddInspectorComponentHeader("Canvas", typeof(Canvas));
-                AddInspectorRow("Render mode", "Screen Space Overlay");
-                AddInspectorComponentHeader("Canvas Scaler", typeof(UnityEngine.UI.CanvasScaler));
-                AddInspectorRow("Scale mode", "Scale With Screen Size");
-                AddInspectorRow("Reference resolution", result.Document.canvas.referenceWidth + " × " + result.Document.canvas.referenceHeight);
-                AddInspectorRow("Match Width or Height", "0.5");
-                AddInspectorComponentHeader("Graphic Raycaster", typeof(UnityEngine.UI.GraphicRaycaster));
+                if (schema4CanvasObject != null) AddSchema4ObjectPreview(schema4CanvasObject);
+                else
+                {
+                    AddInspectorRow("Size", "Follows Canvas");
+                    AddInspectorComponentHeader("Canvas", typeof(Canvas));
+                    AddInspectorRow("Render mode", "Screen Space Overlay");
+                    AddInspectorComponentHeader("Canvas Scaler", typeof(UnityEngine.UI.CanvasScaler));
+                    AddInspectorRow("Scale mode", "Scale With Screen Size");
+                    AddInspectorRow("Reference resolution", result.Document.canvas.referenceWidth + " × " + result.Document.canvas.referenceHeight);
+                    AddInspectorRow("Match Width or Height", "0.5");
+                    AddInspectorComponentHeader("Graphic Raycaster", typeof(UnityEngine.UI.GraphicRaycaster));
+                }
+                if (targetElement != null) AddConfiguredComponentPreviews(targetElement);
+                else if (schema4CanvasObject != null)
+                {
+                    AddSchema4ComponentPreviews(selectedOperation.TargetId);
+                    AddSchema4EventPreviews(selectedOperation.TargetId);
+                }
             }
             else if (isConfiguredComponent)
             {
                 AddInspectorComponentHeader(FindConfiguredComponentName(selectedOperation), typeof(MonoBehaviour));
+            }
+            else if (isSchema4Component)
+            {
+                UIWJsonValue schema4Component = FindSchema4Component(selectedOperation.Id.Substring("v4-component:".Length));
+                System.Type componentType = null;
+                if (schema4Component != null)
+                {
+                    string ignored;
+                    UIWScriptBinder.TryResolveComponentType(schema4Component.Get("type").Scalar, out componentType, out ignored);
+                }
+                AddInspectorComponentHeader(schema4Component == null ? "Component" : ShortTypeName(schema4Component.Get("type").Scalar), componentType);
+                if (schema4Component != null)
+                {
+                    UIWJsonValue properties = schema4Component.Get("properties");
+                    for (int p = 0; p < properties.Items.Count; p++)
+                    {
+                        UIWJsonValue property = properties.Items[p];
+                        AddInspectorRow(property.Get("path").Scalar, property.Get("value").ToJson(false));
+                    }
+                }
             }
             else if (selectedOperation.Id.StartsWith("requirecomponent:", StringComparison.Ordinal))
             {
@@ -2120,12 +2262,223 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         private void AddConfiguredComponentPreviews(UIWElement element)
         {
+            if (result != null && result.Document != null && result.Document.schemaVersion == 4)
+            {
+                AddSchema4ComponentPreviews(element);
+                AddSchema4EventPreviews(element.id);
+                return;
+            }
             bool hasScripts = element.scripts != null && element.scripts.Count > 0;
             bool hasComponents = element.components != null && element.components.Count > 0;
             if (!hasScripts && !hasComponents) return;
             AddInspectorSection("Components");
             AddConfiguredComponentRows(element, element.scripts, "script");
             AddConfiguredComponentRows(element, element.components, "component");
+        }
+
+        private void AddSchema4ComponentPreviews(UIWElement element)
+        {
+            AddSchema4ComponentPreviews(element.id);
+        }
+
+        private void AddSchema4ComponentPreviews(string objectId)
+        {
+            UIWJsonValue obj = FindSchema4Object(objectId);
+            if (obj == null) return;
+            UIWJsonValue components = obj.Get("components");
+            if (components == null || components.Items.Count == 0) return;
+            AddInspectorSection("Components");
+            for (int i = 0; i < components.Items.Count; i++)
+            {
+                UIWJsonValue component = components.Items[i];
+                string componentId = component.Get("id").Scalar;
+                UIWPlannedOperation operation = FindOperation("v4-component:" + componentId);
+                Type componentType = null;
+                string ignored;
+                UIWScriptBinder.TryResolveComponentType(component.Get("type").Scalar, out componentType, out ignored);
+                var row = new VisualElement();
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.minWidth = 0;
+                row.style.paddingTop = 2;
+                row.style.paddingBottom = 2;
+                var include = new Toggle();
+                include.style.marginLeft = 0;
+                include.style.marginRight = 3;
+                include.SetValueWithoutNotify(operation != null && selectedOperationIds.Contains(operation.Id));
+                include.SetEnabled(operation != null && !result.HasErrors);
+                include.tooltip = "Include this Component and its configured property values.";
+                include.RegisterValueChangedCallback(evt =>
+                {
+                    if (operation == null) return;
+                    SetOperationSelected(operation, evt.newValue);
+                    UpdateSelectionReview();
+                });
+                row.Add(include);
+                var componentIcon = new Image { image = componentType == null ? EditorGUIUtility.IconContent("cs Script Icon").image : GetInspectorTypeIcon(componentType) };
+                componentIcon.style.width = 16;
+                componentIcon.style.height = 16;
+                componentIcon.style.marginRight = 5;
+                row.Add(componentIcon);
+                var name = new Label(componentType == null ? component.Get("type").Scalar : componentType.Name);
+                name.style.flexGrow = 1;
+                name.style.minWidth = 0;
+                name.style.whiteSpace = WhiteSpace.NoWrap;
+                name.style.textOverflow = TextOverflow.Ellipsis;
+                row.Add(name);
+                if (operation != null)
+                    row.RegisterCallback<ClickEvent>(evt =>
+                    {
+                        if (IsInsideControl(evt.target as VisualElement, row)) return;
+                        selectedOperation = operation;
+                        RenderOperationDetail();
+                    });
+                row.tooltip = "Compiled Component preview. Its custom Inspector UI is not invoked.";
+                operationDetail.Add(row);
+            }
+        }
+
+        private void AddSchema4EventPreviews(string objectId)
+        {
+            UIWDocument document = result == null ? null : result.Document;
+            UIWJsonValue events = document == null || document.schema4 == null ? null : document.schema4.Root.Get("events");
+            if (events == null) return;
+            bool sectionAdded = false;
+            for (int i = 0; i < events.Items.Count; i++)
+            {
+                UIWJsonValue binding = events.Items[i];
+                if (!string.Equals(binding.Get("source").Get("objectId").Scalar, objectId, StringComparison.Ordinal)) continue;
+                if (!sectionAdded) { AddInspectorSection("Events"); sectionAdded = true; }
+                UIWPlannedOperation operation = FindOperation("v4-event:" + binding.Get("id").Scalar);
+                var row = new VisualElement();
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                row.style.minWidth = 0;
+                var include = new Toggle();
+                include.style.marginLeft = 0;
+                include.style.marginRight = 3;
+                include.SetValueWithoutNotify(operation != null && selectedOperationIds.Contains(operation.Id));
+                include.SetEnabled(operation != null && !result.HasErrors);
+                include.tooltip = "Include this persistent UnityEvent listener.";
+                include.RegisterValueChangedCallback(evt =>
+                {
+                    if (operation == null) return;
+                    SetOperationSelected(operation, evt.newValue);
+                    UpdateSelectionReview();
+                });
+                row.Add(include);
+                var label = new Label(operation == null ? binding.Get("source").Get("eventPath").Scalar : operation.DisplayLabel);
+                label.style.flexGrow = 1;
+                label.style.minWidth = 0;
+                label.style.whiteSpace = WhiteSpace.Normal;
+                row.Add(label);
+                if (operation != null) row.RegisterCallback<ClickEvent>(evt =>
+                {
+                    if (IsInsideControl(evt.target as VisualElement, row)) return;
+                    selectedOperation = operation;
+                    RenderOperationDetail();
+                });
+                operationDetail.Add(row);
+            }
+        }
+
+        private UIWJsonValue FindSchema4Object(string objectId)
+        {
+            UIWDocument document = result == null ? null : result.Document;
+            UIWJsonValue objects = document == null || document.schema4 == null ? null : document.schema4.Root.Get("objects");
+            if (objects == null) return null;
+            for (int i = 0; i < objects.Items.Count; i++)
+                if (string.Equals(objects.Items[i].Get("id").Scalar, objectId, StringComparison.Ordinal)) return objects.Items[i];
+            return null;
+        }
+
+        private UIWJsonValue FindSchema4Component(string componentId)
+        {
+            UIWDocument document = result == null ? null : result.Document;
+            UIWJsonValue objects = document == null || document.schema4 == null ? null : document.schema4.Root.Get("objects");
+            if (objects == null) return null;
+            for (int i = 0; i < objects.Items.Count; i++)
+            {
+                UIWJsonValue components = objects.Items[i].Get("components");
+                for (int c = 0; c < components.Items.Count; c++)
+                    if (string.Equals(components.Items[c].Get("id").Scalar, componentId, StringComparison.Ordinal)) return components.Items[c];
+            }
+            return null;
+        }
+
+        private UIWJsonValue FindSchema4Event(string eventId)
+        {
+            UIWDocument document = result == null ? null : result.Document;
+            UIWJsonValue events = document == null || document.schema4 == null ? null : document.schema4.Root.Get("events");
+            if (events == null) return null;
+            for (int i = 0; i < events.Items.Count; i++)
+                if (string.Equals(events.Items[i].Get("id").Scalar, eventId, StringComparison.Ordinal)) return events.Items[i];
+            return null;
+        }
+
+        private void AddSchema4ObjectPreview(UIWJsonValue obj)
+        {
+            UIWJsonValue rect = obj.Get("rectTransform");
+            AddInspectorRow("Parent", obj.Get("parentId").Kind == UIWJsonValue.ValueKind.Null ? "Scene root" : GetDocumentObjectName(obj.Get("parentId").Scalar));
+            AddInspectorRow("Active", obj.Get("active").Scalar);
+            AddInspectorRow("Anchors Min", FormatSchema4Value(rect.Get("anchorMin")));
+            AddInspectorRow("Anchors Max", FormatSchema4Value(rect.Get("anchorMax")));
+            AddInspectorRow("Pivot", FormatSchema4Value(rect.Get("pivot")));
+            AddInspectorRow("Anchored Position", FormatSchema4Value(rect.Get("anchoredPosition3D")));
+            if (rect.Get("sizeMode").Scalar == "offsets")
+            {
+                AddInspectorRow("Offset Min", FormatSchema4Value(rect.Get("offsetMin")));
+                AddInspectorRow("Offset Max", FormatSchema4Value(rect.Get("offsetMax")));
+            }
+            else AddInspectorRow("Size Delta", FormatSchema4Value(rect.Get("sizeDelta")));
+            AddInspectorRow("Rotation", FormatSchema4Value(rect.Get("localRotationEuler")));
+            AddInspectorRow("Scale", FormatSchema4Value(rect.Get("localScale")));
+            UIWJsonValue canvas = obj.Get("canvas");
+            if (canvas == null) return;
+            AddInspectorComponentHeader("Canvas", typeof(Canvas));
+            AddInspectorRow("Render mode", canvas.Get("renderMode").Scalar);
+            UIWJsonValue sorting = canvas.Get("sorting");
+            if (sorting != null)
+            {
+                if (sorting.Has("layerName")) AddInspectorRow("Sorting Layer", sorting.Get("layerName").Scalar);
+                if (sorting.Has("order")) AddInspectorRow("Order in Layer", sorting.Get("order").Scalar);
+                if (sorting.Has("overrideSorting")) AddInspectorRow("Override Sorting", sorting.Get("overrideSorting").Scalar);
+            }
+            UIWJsonValue scaler = canvas.Get("scaler");
+            AddInspectorComponentHeader("Canvas Scaler", typeof(UnityEngine.UI.CanvasScaler));
+            AddInspectorRow("UI Scale Mode", scaler.Get("mode").Scalar);
+            if (scaler.Has("scaleFactor")) AddInspectorRow("Scale Factor", scaler.Get("scaleFactor").Scalar);
+            if (scaler.Has("referenceResolution")) AddInspectorRow("Reference Resolution", FormatSchema4Value(scaler.Get("referenceResolution")));
+            if (scaler.Has("screenMatchMode")) AddInspectorRow("Screen Match Mode", scaler.Get("screenMatchMode").Scalar);
+            if (scaler.Has("matchWidthOrHeight")) AddInspectorRow("Match Width or Height", scaler.Get("matchWidthOrHeight").Scalar);
+            if (scaler.Has("referencePixelsPerUnit")) AddInspectorRow("Reference Pixels Per Unit", scaler.Get("referencePixelsPerUnit").Scalar);
+            if (scaler.Has("physicalUnit")) AddInspectorRow("Physical Unit", scaler.Get("physicalUnit").Scalar);
+            if (scaler.Has("fallbackScreenDpi")) AddInspectorRow("Fallback Screen DPI", scaler.Get("fallbackScreenDpi").Scalar);
+            if (scaler.Has("defaultSpriteDpi")) AddInspectorRow("Default Sprite DPI", scaler.Get("defaultSpriteDpi").Scalar);
+            if (scaler.Has("dynamicPixelsPerUnit")) AddInspectorRow("Dynamic Pixels Per Unit", scaler.Get("dynamicPixelsPerUnit").Scalar);
+            AddInspectorComponentHeader("Graphic Raycaster", typeof(UnityEngine.UI.GraphicRaycaster));
+            UIWJsonValue raycaster = canvas.Get("raycaster");
+            AddInspectorRow("Enabled", raycaster.Get("enabled").Scalar);
+            if (raycaster.Has("ignoreReversedGraphics")) AddInspectorRow("Ignore Reversed Graphics", raycaster.Get("ignoreReversedGraphics").Scalar);
+            if (raycaster.Has("blockingObjects")) AddInspectorRow("Blocking Objects", raycaster.Get("blockingObjects").Scalar);
+        }
+
+        private static string FormatSchema4Value(UIWJsonValue value)
+        {
+            if (value == null) return "—";
+            if (value.Kind == UIWJsonValue.ValueKind.Object)
+            {
+                var parts = new List<string>(value.Properties.Count);
+                for (int i = 0; i < value.Properties.Count; i++) parts.Add(value.Properties[i].Name + ": " + FormatSchema4Value(value.Properties[i].Value));
+                return "(" + string.Join(", ", parts.ToArray()) + ")";
+            }
+            if (value.Kind == UIWJsonValue.ValueKind.Array)
+            {
+                var parts = new List<string>(value.Items.Count);
+                for (int i = 0; i < value.Items.Count; i++) parts.Add(FormatSchema4Value(value.Items[i]));
+                return "[" + string.Join(", ", parts.ToArray()) + "]";
+            }
+            return value.Kind == UIWJsonValue.ValueKind.String ? value.Scalar : value.ToJson(false);
         }
 
         private void AddConfiguredComponentRows(UIWElement element, List<UIWComponentConfig> configs, string listName)

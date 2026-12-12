@@ -7,6 +7,8 @@ using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using UnityEngine.Events;
+using System.Reflection;
 
 namespace AZSoftStudio.UIWeaver.Editor
 {
@@ -54,6 +56,7 @@ namespace AZSoftStudio.UIWeaver.Editor
         public UIWDocument Document;
         public readonly List<UIWPreflightDiagnostic> Diagnostics = new List<UIWPreflightDiagnostic>();
         public readonly List<UIWPlannedOperation> Operations = new List<UIWPlannedOperation>();
+        public readonly Dictionary<string, UIWPlannedOperation> OperationById = new Dictionary<string, UIWPlannedOperation>(StringComparer.Ordinal);
 
         public bool HasErrors
         {
@@ -71,6 +74,11 @@ namespace AZSoftStudio.UIWeaver.Editor
     {
         public static UIWPreflightResult Analyze(TextAsset source, Scene targetScene)
         {
+            return Analyze(source, targetScene, null);
+        }
+
+        public static UIWPreflightResult Analyze(TextAsset source, Scene targetScene, Dictionary<string, UnityEngine.Object> sceneReferenceAssignments)
+        {
             var result = new UIWPreflightResult();
             if (source == null)
             {
@@ -82,8 +90,6 @@ namespace AZSoftStudio.UIWeaver.Editor
             string error;
             if (!UIWDocument.TryParse(source.text, out document, out error))
             {
-                if (error != null && error.IndexOf("schemaVersion '4'", StringComparison.OrdinalIgnoreCase) >= 0)
-                    error += " Schema 4 is currently a design draft; this prototype preflight accepts schema versions 1–3.";
                 Add(result, UIWDiagnosticSeverity.Error, "UIW1002", "document", error);
                 return result;
             }
@@ -91,8 +97,7 @@ namespace AZSoftStudio.UIWeaver.Editor
 
             if (document.schemaVersion == 4)
             {
-                Add(result, UIWDiagnosticSeverity.Error, "UIW1003", "document/schemaVersion",
-                    "Schema 4 parsed and passed structural validation, but the current review planner and scene builder still apply schema 1–3 documents only. No scene changes were made.");
+                AnalyzeSchema4(document, targetScene, sceneReferenceAssignments, result);
                 return result;
             }
 
@@ -119,6 +124,521 @@ namespace AZSoftStudio.UIWeaver.Editor
             ReportUnmatchedIdentities(document, existingById, result);
             DecorateOperations(document, result);
             return result;
+        }
+
+        private static void AnalyzeSchema4(UIWDocument document, Scene targetScene, Dictionary<string, UnityEngine.Object> sceneReferenceAssignments, UIWPreflightResult result)
+        {
+            if (document.schema4 == null || document.schema4.Root == null)
+            {
+                Add(result, UIWDiagnosticSeverity.Error, "UIW1003", "document/schemaVersion", "Schema 4 data is unavailable. Reimport or reselect the document.");
+                return;
+            }
+            Dictionary<string, GameObject> existing = FindSceneIdentities(targetScene, result);
+            UIWJsonValue objects = document.schema4.Root.Get("objects");
+            ValidateSchema4SceneReferences(document.schema4.Root, targetScene, sceneReferenceAssignments, result);
+            var objectsById = new Dictionary<string, UIWJsonValue>(objects.Items.Count, StringComparer.Ordinal);
+            for (int i = 0; i < objects.Items.Count; i++)
+                objectsById[ReadJsonString(objects.Items[i].Get("id"))] = objects.Items[i];
+            var componentTypes = new Dictionary<string, Type>(StringComparer.Ordinal);
+            for (int i = 0; i < objects.Items.Count; i++)
+            {
+                UIWJsonValue obj = objects.Items[i];
+                string id = obj.Get("id").Scalar;
+                string name = obj.Get("name").Scalar;
+                bool isCanvas = obj.Has("canvas");
+                GameObject current;
+                bool found = existing.TryGetValue(id, out current);
+                string operationId = (isCanvas && id == document.canvas.id ? "canvas:" : "element:") + id;
+                string parentId = obj.Get("parentId").Kind == UIWJsonValue.ValueKind.Null ? null : obj.Get("parentId").Scalar;
+                string summary = (found ? "Update" : "Add") + " GameObject '" + name + "'" +
+                    (isCanvas ? " with Canvas settings" : " with its RectTransform") +
+                    (parentId == null ? ", as a Scene root." : ", under '" + GetSchema4ObjectName(objectsById, parentId) + "'.");
+                AddOperation(result, found ? "Update" : "Add", operationId, id, summary);
+                UIWPlannedOperation op = result.Operations[result.Operations.Count - 1];
+                if (!string.IsNullOrWhiteSpace(ReadJsonString(obj.Get("buildGroup"))))
+                {
+                    string group = ReadJsonString(obj.Get("buildGroup")).Trim();
+                    op.SelectionGroupKey = "@uiw:author:" + group.ToUpperInvariant();
+                    op.SelectionGroupLabel = group;
+                }
+                UIWJsonValue components = obj.Get("components");
+                for (int c = 0; c < components.Items.Count; c++)
+                {
+                    UIWJsonValue component = components.Items[c];
+                    string componentId = component.Get("id").Scalar;
+                    string typeName = component.Get("type").Scalar;
+                    string location = "objects[" + i + "].components[" + c + "]";
+                    Type type;
+                    string resolveError;
+                    if (!UIWScriptBinder.TryResolveComponentType(typeName, out type, out resolveError) ||
+                        !typeof(Component).IsAssignableFrom(type) || type == typeof(Transform) || type == typeof(RectTransform) ||
+                        type.IsAbstract || type.ContainsGenericParameters || UIWScriptBinder.IsEditorOnlyAssembly(type.Assembly))
+                    {
+                        Add(result, UIWDiagnosticSeverity.Error, "UIW2001", location + ".type",
+                            "Component '" + typeName + "' cannot be resolved as a concrete runtime Component. " + (resolveError ?? string.Empty));
+                        continue;
+                    }
+                    string declaredAssembly = ReadJsonString(component.Get("assembly"));
+                    if (!string.IsNullOrEmpty(declaredAssembly) && !string.Equals(declaredAssembly, type.Assembly.GetName().Name, StringComparison.Ordinal))
+                    {
+                        Add(result, UIWDiagnosticSeverity.Error, "UIW2002", location + ".assembly", "Component '" + typeName + "' resolved from assembly '" + type.Assembly.GetName().Name + "', but the document declares '" + declaredAssembly + "'.");
+                        continue;
+                    }
+                    componentTypes[componentId] = type;
+                    int propertyCount = component.Get("properties").Items.Count;
+                    string componentOpId = "v4-component:" + componentId;
+                    bool componentExists = found && current.GetComponent(type) != null;
+                    AddOperation(result, componentExists ? "Update component" : "Add component", componentOpId, id,
+                        (componentExists ? "Configure " : "Attach ") + type.Name + " on '" + name + "' (" + propertyCount + " configured properties).");
+                    UIWPlannedOperation componentOp = result.Operations[result.Operations.Count - 1];
+                    componentOp.SelectionGroupKey = op.SelectionGroupKey;
+                    componentOp.SelectionGroupLabel = op.SelectionGroupLabel;
+                    componentOp.ConfiguredOptions = propertyCount + " properties";
+                    AddDependency(componentOp, operationId, "The GameObject must exist before its Component can be attached and configured.");
+                    for (int p = 0; p < component.Get("properties").Items.Count; p++)
+                    {
+                        string path = ReadJsonString(component.Get("properties").Items[p].Get("path"));
+                        Type fieldType;
+                        if (!UIWScriptBinder.TryGetSerializedFieldCached(type, path, out fieldType, out resolveError))
+                            Add(result, UIWDiagnosticSeverity.Error, "UIW2101", location + ".properties[" + p + "]", resolveError);
+                    }
+                }
+            }
+            AddSchema4RequiredComponentOperations(objects, existing, componentTypes, result);
+            // Parent references may point forward in the JSON array; resolve dependencies after indexing all objects.
+            for (int i = 0; i < objects.Items.Count; i++)
+            {
+                UIWJsonValue obj = objects.Items[i];
+                UIWJsonValue parentValue = obj.Get("parentId");
+                if (parentValue.Kind == UIWJsonValue.ValueKind.Null) continue;
+                string parentId = parentValue.Scalar;
+                string childId = ReadJsonString(obj.Get("id"));
+                UIWPlannedOperation childOperation = FindObjectOperation(result, childId);
+                UIWPlannedOperation parentOperation = FindObjectOperation(result, parentId);
+                if (childOperation == null || parentOperation == null)
+                    Add(result, UIWDiagnosticSeverity.Error, "UIW4101", "objects[" + i + "].parentId", "The parent operation could not be resolved.");
+                else AddDependency(childOperation, parentOperation.Id, "The parent GameObject must be present before this object can be placed beneath it.");
+            }
+            for (int i = 0; i < objects.Items.Count; i++)
+            {
+                UIWJsonValue obj = objects.Items[i];
+                string objectId = ReadJsonString(obj.Get("id"));
+                string objectOperationId = FindObjectOperation(result, objectId)?.Id;
+                UIWJsonValue canvas = obj.Get("canvas");
+                if (canvas != null && canvas.Has("worldCamera"))
+                {
+                    AddSchema4ReferenceDependencies(result, canvas.Get("worldCamera"), objectOperationId, objects, "Canvas camera");
+                    string assetError;
+                    if (!ContainsSchema4SceneReference(canvas.Get("worldCamera")) && !UIWBuildExecutorV4.ValidateAssetReferences(canvas.Get("worldCamera"), out assetError))
+                        Add(result, UIWDiagnosticSeverity.Error, "UIW3002", "objects[" + i + "].canvas.worldCamera", assetError);
+                }
+                if (canvas != null && canvas.Has("sorting"))
+                {
+                    UIWJsonValue sorting = canvas.Get("sorting");
+                    if (sorting.Has("layerName"))
+                    {
+                        string layerName = ReadJsonString(sorting.Get("layerName"));
+                        bool foundLayer = false;
+                        SortingLayer[] layers = SortingLayer.layers;
+                        for (int layer = 0; layer < layers.Length; layer++)
+                            if (string.Equals(layers[layer].name, layerName, StringComparison.Ordinal)) { foundLayer = true; break; }
+                        if (!foundLayer) Add(result, UIWDiagnosticSeverity.Error, "UIW4202", "objects[" + i + "].canvas.sorting.layerName", "Sorting Layer '" + layerName + "' does not exist in this Unity project.");
+                    }
+                }
+                UIWJsonValue components = obj.Get("components");
+                for (int c = 0; c < components.Items.Count; c++)
+                {
+                    UIWJsonValue component = components.Items[c];
+                    string componentId = ReadJsonString(component.Get("id"));
+                    UIWPlannedOperation componentOperation = FindOperation(result, "v4-component:" + componentId);
+                    if (componentOperation == null) continue;
+                    UIWJsonValue properties = component.Get("properties");
+                    for (int p = 0; p < properties.Items.Count; p++)
+                    {
+                        UIWJsonValue value = properties.Items[p].Get("value");
+                        AddSchema4ReferenceDependencies(result, value, componentOperation.Id, objects, "Serialized property");
+                        string assetError;
+                        if (!UIWBuildExecutorV4.ValidateAssetReferences(value, out assetError))
+                            Add(result, UIWDiagnosticSeverity.Error, "UIW3002", "objects[" + i + "].components[" + c + "].properties[" + p + "]", assetError);
+                    }
+                }
+            }
+            AnalyzeSchema4Events(document, objects, objectsById, componentTypes, sceneReferenceAssignments, result);
+            if (result.HasErrors) return;
+
+            DecorateOperations(document, result);
+            for (int i = 0; i < result.Operations.Count; i++)
+            {
+                UIWPlannedOperation op = result.Operations[i];
+                if (!op.Id.StartsWith("v4-component:", StringComparison.Ordinal)) continue;
+                string componentId = op.Id.Substring("v4-component:".Length);
+                Type type;
+                if (componentTypes.TryGetValue(componentId, out type))
+                {
+                    GameObject target;
+                    string targetName = existing.TryGetValue(op.TargetId, out target) ? target.name : GetSchema4ObjectName(objectsById, op.TargetId);
+                    op.DisplayLabel = op.Kind + ": " + type.Name + " on " + targetName;
+                    op.DisplaySummary = op.Summary;
+                }
+            }
+        }
+
+        private static void AddSchema4RequiredComponentOperations(UIWJsonValue objects,
+            Dictionary<string, GameObject> existing, Dictionary<string, Type> componentTypes, UIWPreflightResult result)
+        {
+            var requirementsById = new Dictionary<string, UIWPlannedOperation>(StringComparer.Ordinal);
+            for (int i = 0; i < objects.Items.Count; i++)
+            {
+                UIWJsonValue obj = objects.Items[i];
+                string objectId = ReadJsonString(obj.Get("id"));
+                GameObject current;
+                existing.TryGetValue(objectId, out current);
+                var available = new HashSet<Type> { typeof(RectTransform) };
+                if (current != null)
+                {
+                    Component[] attached = current.GetComponents<Component>();
+                    for (int c = 0; c < attached.Length; c++) if (attached[c] != null) available.Add(attached[c].GetType());
+                }
+                UIWJsonValue components = obj.Get("components");
+                for (int c = 0; c < components.Items.Count; c++)
+                {
+                    Type configuredType;
+                    if (componentTypes.TryGetValue(ReadJsonString(components.Items[c].Get("id")), out configuredType)) available.Add(configuredType);
+                }
+                for (int c = 0; c < components.Items.Count; c++)
+                {
+                    UIWJsonValue component = components.Items[c];
+                    string componentId = ReadJsonString(component.Get("id"));
+                    Type rootType;
+                    if (!componentTypes.TryGetValue(componentId, out rootType)) continue;
+                    UIWPlannedOperation ownerOperation = FindOperation(result, "v4-component:" + componentId);
+                    if (ownerOperation == null) continue;
+                    var visited = new HashSet<Type>();
+                    var pending = new Queue<Type>();
+                    pending.Enqueue(rootType);
+                    while (pending.Count > 0)
+                    {
+                        Type requiredByType = pending.Dequeue();
+                        if (requiredByType == null || !visited.Add(requiredByType)) continue;
+                        List<Type> requiredTypes;
+                        string error;
+                        if (!UIWScriptBinder.TryGetRequiredComponentTypes(requiredByType.AssemblyQualifiedName, out requiredTypes, out error)) continue;
+                        for (int r = 0; r < requiredTypes.Count; r++)
+                        {
+                            Type requiredType = requiredTypes[r];
+                            bool satisfied = false;
+                            foreach (Type availableType in available)
+                                if (requiredType.IsAssignableFrom(availableType)) { satisfied = true; break; }
+                            if (satisfied) continue;
+                            available.Add(requiredType);
+                            pending.Enqueue(requiredType);
+                            string dependencyId = "requirecomponent:" + objectId + ":" + requiredType.FullName;
+                            UIWPlannedOperation dependency;
+                            if (!requirementsById.TryGetValue(dependencyId, out dependency))
+                            {
+                                AddOperation(result, "Unity dependency", dependencyId, objectId,
+                                    "Unity adds required Component '" + requiredType.FullName + "' when the selected Component is attached.");
+                                dependency = result.Operations[result.Operations.Count - 1];
+                                requirementsById.Add(dependencyId, dependency);
+                            }
+                            if (!dependency.RequiredByComponentNames.Contains(rootType.Name)) dependency.RequiredByComponentNames.Add(rootType.Name);
+                            if (!dependency.RequiredByOperationIds.Contains(ownerOperation.Id)) dependency.RequiredByOperationIds.Add(ownerOperation.Id);
+                            AddDependency(ownerOperation, dependencyId, "Unity requires " + requiredType.Name + " on the same GameObject for " + rootType.Name + " to work.");
+                        }
+                    }
+                }
+            }
+        }
+
+        private static void ValidateSchema4SceneReferences(UIWJsonValue root, Scene targetScene,
+            Dictionary<string, UnityEngine.Object> assignments, UIWPreflightResult result)
+        {
+            UIWJsonValue references = root.Get("sceneReferences");
+            if (references == null) return;
+            for (int i = 0; i < references.Items.Count; i++)
+            {
+                UIWJsonValue reference = references.Items[i];
+                string id = ReadJsonString(reference.Get("id"));
+                string typeName = ReadJsonString(reference.Get("expectedType"));
+                Type expectedType = string.IsNullOrWhiteSpace(typeName) ? typeof(UnityEngine.Object) : UIWBuildExecutorV4.ResolveUnityType(typeName);
+                if (expectedType == null)
+                {
+                    Add(result, UIWDiagnosticSeverity.Error, "UIW4203", "sceneReferences[" + i + "].expectedType", "Scene reference type '" + typeName + "' is not available in this project.");
+                    continue;
+                }
+                bool required = !reference.Has("required") || reference.Get("required").Scalar == "true";
+                UnityEngine.Object assigned;
+                if (assignments == null || !assignments.TryGetValue(id, out assigned) || assigned == null)
+                {
+                    if (required) Add(result, UIWDiagnosticSeverity.Error, "UIW4204", "sceneReferences[" + i + "]", "Assign a Scene object for '" + ReadJsonString(reference.Get("description")) + "' in the Scene References section.");
+                    continue;
+                }
+                if (!expectedType.IsInstanceOfType(assigned))
+                {
+                    Add(result, UIWDiagnosticSeverity.Error, "UIW4205", "sceneReferences[" + i + "]", "The assigned object is not a " + expectedType.Name + ".");
+                    continue;
+                }
+                if (assigned is Component component && component.gameObject.scene != targetScene || assigned is GameObject gameObject && gameObject.scene != targetScene)
+                    Add(result, UIWDiagnosticSeverity.Error, "UIW4206", "sceneReferences[" + i + "]", "The assigned object must belong to the target Scene.");
+            }
+        }
+
+        private static void AnalyzeSchema4Events(UIWDocument document, UIWJsonValue objects, Dictionary<string, UIWJsonValue> objectsById,
+            Dictionary<string, Type> componentTypes, Dictionary<string, UnityEngine.Object> sceneReferenceAssignments, UIWPreflightResult result)
+        {
+            UIWJsonValue events = document.schema4.Root.Get("events");
+            if (events == null) return;
+            for (int i = 0; i < events.Items.Count; i++)
+            {
+                UIWJsonValue binding = events.Items[i];
+                string location = "events[" + i + "]";
+                UIWJsonValue target = binding.Get("target");
+                string sourceObjectId = ReadJsonString(binding.Get("source").Get("objectId"));
+                string sourceComponentId = ReadJsonString(binding.Get("source").Get("componentId"));
+                string targetObjectId = target.Has("objectId") ? ReadJsonString(target.Get("objectId")) : null;
+                string targetComponentId = target.Has("componentId") ? ReadJsonString(target.Get("componentId")) : null;
+                string eventPath = ReadJsonString(binding.Get("source").Get("eventPath"));
+                string methodName = ReadJsonString(target.Get("method"));
+                string mode = ReadJsonString(binding.Get("mode"));
+                Type sourceType, targetType;
+                if (!componentTypes.TryGetValue(sourceComponentId, out sourceType))
+                {
+                    Add(result, UIWDiagnosticSeverity.Error, "UIW6002", location, "The event source Component type is unavailable in this project.");
+                    continue;
+                }
+                if (targetComponentId != null)
+                {
+                    if (!componentTypes.TryGetValue(targetComponentId, out targetType))
+                    {
+                        Add(result, UIWDiagnosticSeverity.Error, "UIW6002", location, "The event target Component type is unavailable in this project.");
+                        continue;
+                    }
+                }
+                else
+                {
+                    string componentName = ReadJsonString(target.Get("component"));
+                    string resolveError;
+                    if (!UIWScriptBinder.TryResolveComponentType(componentName, out targetType, out resolveError))
+                    {
+                        Add(result, UIWDiagnosticSeverity.Error, "UIW6002", location + ".target.component", resolveError);
+                        continue;
+                    }
+                    string sceneRefId = ReadJsonString(target.Get("sceneReference"));
+                    UnityEngine.Object assigned;
+                    if (sceneReferenceAssignments == null || !sceneReferenceAssignments.TryGetValue(sceneRefId, out assigned) || assigned == null)
+                    {
+                        Add(result, UIWDiagnosticSeverity.Error, "UIW4204", location + ".target.sceneReference", "Assign the Scene object required by this event target.");
+                        continue;
+                    }
+                    Component assignedTargetComponent = assigned as Component;
+                    if (assignedTargetComponent == null && assigned is GameObject) assignedTargetComponent = ((GameObject)assigned).GetComponent(targetType);
+                    if (assignedTargetComponent == null || !targetType.IsInstanceOfType(assignedTargetComponent))
+                    {
+                        Add(result, UIWDiagnosticSeverity.Error, "UIW6002", location + ".target.component", "The assigned Scene object does not contain Component '" + targetType.Name + "'.");
+                        continue;
+                    }
+                }
+                Type eventType;
+                string fieldError;
+                if (!UIWScriptBinder.TryGetSerializedFieldCached(sourceType, eventPath, out eventType, out fieldError) || !typeof(UnityEventBase).IsAssignableFrom(eventType))
+                {
+                    Add(result, UIWDiagnosticSeverity.Error, "UIW6003", location + ".source.eventPath", "'" + eventPath + "' is not a serialized UnityEvent field on " + sourceType.Name + ". " + fieldError);
+                    continue;
+                }
+                MethodInfo method = FindCompatibleEventMethod(targetType, methodName, mode, eventType);
+                if (method == null)
+                {
+                    Add(result, UIWDiagnosticSeverity.Error, "UIW6004", location + ".target.method", "No public instance method '" + methodName + "' on " + targetType.Name + " matches the '" + mode + "' event call mode.");
+                    continue;
+                }
+                if (ContainsSchema4SceneReference(binding.Get("argument")))
+                {
+                    Add(result, UIWDiagnosticSeverity.Error, "UIW6005", location + ".argument", "Scene-object event arguments need a Scene-reference assignment UI, which is not available yet.");
+                    continue;
+                }
+                if (!ValidateSchema4EventArgument(binding, method, componentTypes, sceneReferenceAssignments))
+                {
+                    Add(result, UIWDiagnosticSeverity.Error, "UIW6006", location + ".argument", "The event argument does not match the selected call mode or target method parameter type.");
+                    continue;
+                }
+                UIWPlannedOperation eventOperation = new UIWPlannedOperation
+                {
+                    Id = "v4-event:" + ReadJsonString(binding.Get("id")),
+                    Kind = "Bind event",
+                    TargetId = sourceObjectId,
+                    Summary = "Bind " + eventPath + " to " + targetType.Name + "." + method.Name + " (" + mode + ").",
+                    DisplayLabel = "Bind " + ShortTypeName(eventPath) + " to " + targetType.Name + "." + method.Name,
+                    DisplaySummary = "Adds a persistent UnityEvent listener and preserves other listeners."
+                };
+                RegisterOperation(result, eventOperation);
+                UIWPlannedOperation sourceComponent = FindOperation(result, "v4-component:" + sourceComponentId);
+                UIWPlannedOperation targetComponent = targetComponentId == null ? null : FindOperation(result, "v4-component:" + targetComponentId);
+                if (sourceComponent != null) AddDependency(eventOperation, sourceComponent.Id, "The event source Component must exist before its listener can be configured.");
+                if (targetComponent != null) AddDependency(eventOperation, targetComponent.Id, "The listener target Component must exist before it can be assigned.");
+                UIWPlannedOperation sourceObject = FindObjectOperation(result, sourceObjectId);
+                UIWPlannedOperation targetObject = string.IsNullOrEmpty(targetObjectId) ? null : FindObjectOperation(result, targetObjectId);
+                if (sourceObject != null) AddDependency(eventOperation, sourceObject.Id, "The source GameObject must exist before its event can be configured.");
+                if (targetObject != null) AddDependency(eventOperation, targetObject.Id, "The target GameObject must exist before its event can be configured.");
+                UIWJsonValue sourceObjectEntry;
+                objectsById.TryGetValue(sourceObjectId, out sourceObjectEntry);
+                string group = sourceObjectEntry == null ? string.Empty : ReadJsonString(sourceObjectEntry.Get("buildGroup"));
+                if (!string.IsNullOrWhiteSpace(group))
+                {
+                    eventOperation.SelectionGroupKey = "@uiw:author:" + group.Trim().ToUpperInvariant();
+                    eventOperation.SelectionGroupLabel = group.Trim();
+                }
+                AddSchema4ReferenceDependencies(result, binding.Get("argument"), eventOperation.Id, objects, "UnityEvent argument");
+                string assetError;
+                if (!UIWBuildExecutorV4.ValidateAssetReferences(binding.Get("argument"), out assetError))
+                    Add(result, UIWDiagnosticSeverity.Error, "UIW3002", location + ".argument", assetError);
+            }
+        }
+
+        private static bool ValidateSchema4EventArgument(UIWJsonValue binding, MethodInfo method,
+            Dictionary<string, Type> componentTypes, Dictionary<string, UnityEngine.Object> sceneReferenceAssignments)
+        {
+            string mode = ReadJsonString(binding.Get("mode"));
+            if (mode == "dynamic" || mode == "void") return !binding.Has("argument");
+            if (!binding.Has("argument")) return false;
+            UIWJsonValue argument = binding.Get("argument");
+            Type parameter = method.GetParameters()[0].ParameterType;
+            double number;
+            switch (mode)
+            {
+                case "int": return parameter == typeof(int) && argument.TryGetNumber(out number) && Math.Floor(number) == number && number >= int.MinValue && number <= int.MaxValue;
+                case "float": return (parameter == typeof(float) || parameter == typeof(double)) && argument.TryGetNumber(out number) && !double.IsNaN(number) && !double.IsInfinity(number);
+                case "string": return parameter == typeof(string) && argument.Kind == UIWJsonValue.ValueKind.String;
+                case "bool": return parameter == typeof(bool) && argument.Kind == UIWJsonValue.ValueKind.Boolean;
+                case "object":
+                    if (!typeof(UnityEngine.Object).IsAssignableFrom(parameter) || argument.Kind != UIWJsonValue.ValueKind.Object) return false;
+                    Type argumentType = null;
+                    if (argument.Has("$object")) argumentType = typeof(GameObject);
+                    else if (argument.Has("$transform")) argumentType = typeof(RectTransform);
+                    else if (argument.Has("$component")) componentTypes.TryGetValue(ReadJsonString(argument.Get("$component").Get("componentId")), out argumentType);
+                    else if (argument.Has("$asset")) argumentType = UIWBuildExecutorV4.ResolveUnityType(ReadJsonString(argument.Get("$asset").Get("type")));
+                    else if (argument.Has("$builtinAsset")) argumentType = UIWBuildExecutorV4.ResolveUnityType(ReadJsonString(argument.Get("$builtinAsset").Get("type")));
+                    else if (argument.Has("$sceneReference"))
+                    {
+                        UnityEngine.Object assigned;
+                        if (sceneReferenceAssignments != null && sceneReferenceAssignments.TryGetValue(ReadJsonString(argument.Get("$sceneReference")), out assigned) && assigned != null)
+                            argumentType = assigned.GetType();
+                    }
+                    return argumentType != null && parameter.IsAssignableFrom(argumentType);
+                default: return false;
+            }
+        }
+
+        private static MethodInfo FindCompatibleEventMethod(Type targetType, string methodName, string mode, Type eventType)
+        {
+            Type[] parameters = EventParameterTypes(eventType);
+            int expectedCount = mode == "dynamic" ? parameters.Length : (mode == "void" ? 0 : 1);
+            MethodInfo[] methods = targetType.GetMethods(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+            for (int i = 0; i < methods.Length; i++)
+            {
+                MethodInfo method = methods[i];
+                if (method.IsGenericMethod || method.Name != methodName) continue;
+                ParameterInfo[] methodParameters = method.GetParameters();
+                if (methodParameters.Length != expectedCount) continue;
+                if (mode == "dynamic")
+                {
+                    bool matches = true;
+                    for (int p = 0; p < methodParameters.Length; p++)
+                        if (!methodParameters[p].ParameterType.IsAssignableFrom(parameters[p])) { matches = false; break; }
+                    if (!matches) continue;
+                }
+                else if (expectedCount == 1)
+                {
+                    Type parameter = methodParameters[0].ParameterType;
+                    if (mode == "int" && parameter != typeof(int) || mode == "float" && parameter != typeof(float) && parameter != typeof(double) ||
+                        mode == "string" && parameter != typeof(string) || mode == "bool" && parameter != typeof(bool) ||
+                        mode == "object" && !typeof(UnityEngine.Object).IsAssignableFrom(parameter)) continue;
+                }
+                return method;
+            }
+            return null;
+        }
+
+        private static Type[] EventParameterTypes(Type eventType)
+        {
+            for (Type current = eventType; current != null; current = current.BaseType)
+                if (current.IsGenericType && current.GetGenericTypeDefinition() == typeof(UnityEvent<>))
+                    return current.GetGenericArguments();
+            return Type.EmptyTypes;
+        }
+
+        private static UIWPlannedOperation FindObjectOperation(UIWPreflightResult result, string objectId)
+        {
+            UIWPlannedOperation operation;
+            return result.OperationById.TryGetValue("canvas:" + objectId, out operation) ||
+                result.OperationById.TryGetValue("element:" + objectId, out operation) ? operation : null;
+        }
+
+        private static UIWPlannedOperation FindOperation(UIWPreflightResult result, string operationId)
+        {
+            UIWPlannedOperation operation;
+            return result.OperationById.TryGetValue(operationId, out operation) ? operation : null;
+        }
+
+        private static bool ContainsSchema4SceneReference(UIWJsonValue value)
+        {
+            if (value == null) return false;
+            if (value.Kind == UIWJsonValue.ValueKind.Object)
+            {
+                if (value.Has("$sceneReference")) return true;
+                for (int i = 0; i < value.Properties.Count; i++) if (ContainsSchema4SceneReference(value.Properties[i].Value)) return true;
+            }
+            else if (value.Kind == UIWJsonValue.ValueKind.Array)
+                for (int i = 0; i < value.Items.Count; i++) if (ContainsSchema4SceneReference(value.Items[i])) return true;
+            return false;
+        }
+
+        private static void AddSchema4ReferenceDependencies(UIWPreflightResult result, UIWJsonValue value,
+            string requiringOperationId, UIWJsonValue objects, string context)
+        {
+            if (value == null || string.IsNullOrEmpty(requiringOperationId)) return;
+            if (value.Kind == UIWJsonValue.ValueKind.Object)
+            {
+                UIWJsonValue objectRef = value.Get("$object");
+                if (objectRef != null)
+                {
+                    string targetId = ReadJsonString(objectRef.Get("objectId"));
+                    UIWPlannedOperation target = FindObjectOperation(result, targetId);
+                    if (target != null) AddDependency(FindOperation(result, requiringOperationId), target.Id,
+                        context + " references this GameObject, so it must exist before the reference can be assigned.");
+                }
+                UIWJsonValue transformRef = value.Get("$transform");
+                if (transformRef != null)
+                {
+                    string targetId = ReadJsonString(transformRef.Get("objectId"));
+                    UIWPlannedOperation target = FindObjectOperation(result, targetId);
+                    if (target != null) AddDependency(FindOperation(result, requiringOperationId), target.Id,
+                        context + " references this object's RectTransform, so the GameObject must exist before the reference can be assigned.");
+                }
+                UIWJsonValue componentRef = value.Get("$component");
+                if (componentRef != null)
+                {
+                    string targetId = ReadJsonString(componentRef.Get("componentId"));
+                    UIWPlannedOperation target = FindOperation(result, "v4-component:" + targetId);
+                    if (target != null) AddDependency(FindOperation(result, requiringOperationId), target.Id,
+                        context + " references this Component, so it must be attached before the reference can be assigned.");
+                }
+                for (int i = 0; i < value.Properties.Count; i++)
+                    AddSchema4ReferenceDependencies(result, value.Properties[i].Value, requiringOperationId, objects, context);
+            }
+            else if (value.Kind == UIWJsonValue.ValueKind.Array)
+                for (int i = 0; i < value.Items.Count; i++) AddSchema4ReferenceDependencies(result, value.Items[i], requiringOperationId, objects, context);
+        }
+
+        private static string ReadJsonString(UIWJsonValue value)
+        {
+            string text;
+            return value != null && value.TryGetString(out text) ? text : string.Empty;
+        }
+
+        private static string GetSchema4ObjectName(Dictionary<string, UIWJsonValue> objects, string id)
+        {
+            UIWJsonValue item;
+            return objects.TryGetValue(id, out item) ? ReadJsonString(item.Get("name")) : id;
         }
 
         private static Dictionary<string, GameObject> FindSceneIdentities(Scene targetScene, UIWPreflightResult result)
@@ -333,6 +853,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             for (int i = 0; i < result.Operations.Count; i++)
             {
                 UIWPlannedOperation operation = result.Operations[i];
+                if (operation.Id.StartsWith("v4-event:", StringComparison.Ordinal)) continue;
                 UIWElement element;
                 bool isCanvas = operation.TargetId == document.canvas.id;
                 bool hasElement = elementsById.TryGetValue(operation.TargetId, out element);
@@ -636,7 +1157,13 @@ namespace AZSoftStudio.UIWeaver.Editor
 
         private static void AddOperation(UIWPreflightResult result, string kind, string id, string targetId, string summary)
         {
-            result.Operations.Add(new UIWPlannedOperation { Kind = kind, Id = id, TargetId = targetId, Summary = summary });
+            RegisterOperation(result, new UIWPlannedOperation { Kind = kind, Id = id, TargetId = targetId, Summary = summary });
+        }
+
+        private static void RegisterOperation(UIWPreflightResult result, UIWPlannedOperation operation)
+        {
+            result.Operations.Add(operation);
+            if (!string.IsNullOrEmpty(operation.Id)) result.OperationById[operation.Id] = operation;
         }
 
         private static void Add(UIWPreflightResult result, UIWDiagnosticSeverity severity, string code, string location, string message)

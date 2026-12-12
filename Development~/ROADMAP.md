@@ -4,7 +4,7 @@
 
 **Product boundary:** UIWeaver translates AI-authored JSON into native Unity UI. AI authoring is external and optional. A person reviews the proposed changes and explicitly builds them. UIWeaver does not replace Unity's UI, input, or component systems. Documents reference project code and assets; JSON never embeds executable C#.
 
-**Current state (documentation audit, 2026-12-06):** The runtime parses, preserves, serializes, and performs initial structural validation of schema 4, but the review planner and scene builder still accept schema 1–3 only. The working builder remains the initial vertical slice: selected Text/Button/Image/Node content and compiled components on one Screen Space Overlay Canvas with centered anchors, applied through a reviewed progress window with revalidation, cancellation, and Undo rollback. Full schema 4 semantic/reference validation, migration, review-plan integration, arbitrary RectTransforms, multiple/nested Canvases, layout, generic property coverage, and event execution remain incomplete. Unity Editor compilation and user-operated build, Undo, cancellation, and visual checks remain unverified where noted in the phase gates.
+**Current state (2026-12-11):** Schema 1–4 parse and enter the review workflow. The initial schema 4 translator creates selected object/component/event operations and applies selected hierarchy, RectTransform, Canvas/CanvasScaler/GraphicRaycaster, compatible compiled Component properties, typed GameObject/RectTransform/Component/asset/Scene references, and persistent UnityEvent additions through the existing cancellable, Undo-aware Build window. A complex responsive mission-control example now exercises those paths. Schemas 1–3 still use their legacy translator. Automatic migration, full serialized-value compatibility validation, layout-specific diagnostics/adapters, complete serialized-property support, prefab/custom serializers, and event update/removal remain incomplete. The example's Unity compilation, Build/Undo/interaction, and visual checks across resolutions remain for manual Editor verification.
 
 **Host compatibility observed (not a package support promise):** Unity 6000.3.16f1, URP 17.3.0, UGUI 2.0.0, Input System 1.19.0; the project Active Input Handling is set to Input System (New). At the original audit the builder imported `InputSystemUIInputModule`; the Phase 4 first slice has since removed that compile-time dependency. **Accepted Phase 0 direction:** Input System is not a required UIWeaver package dependency. UIWeaver should support project-selected input integrations through Unity components/configuration and report detectable missing/incompatible dependencies; it must not install packages, select a backend, or change project-wide settings for the user.
 
@@ -230,41 +230,41 @@ Each phase has a clear deliverable and exit review. Stop after the phase and rep
 
 **Scope clarification:** Phase 4 is the core flexibility work, not a later optional enhancement. It must remove hardcoded Canvas/anchor assumptions and connect the schema 4 object/component model through validation, review, and execution. Convenience presets may help authoring but cannot constrain what a document can express. “Any changeable property” is bounded by Unity's serialized data APIs and explicit adapters; it does not mean arbitrary C# methods or code execution.
 
-**Phase 4A implementation checkpoint (2026-11-09):** Added a schema 4 JSON value tree that preserves native JSON numbers, strings, arrays, objects, and null values; schema 4 documents parse, serialize, and receive initial structural checks for object IDs, hierarchy, sibling order, RectTransform shape, and component property paths. The review/build path reports schema 4 as unsupported rather than reading it as a legacy document. This checkpoint did not complete migration, full schema/semantic validation, Editor asset/type checks, or plan integration; it also did not include Unity verification. These remain open unless a later checkpoint records otherwise.
+**Phase 4A historical checkpoint (2026-11-09):** Added the schema 4 JSON value tree and initial structural checks. The following 2026-12-10 checkpoint supersedes the historical statement below about schema 4 being unavailable to the planner/builder; migration and full Unity serialization coverage remain open.
 
 #### Phase 4A — Implement schema 4 and migration
 
-- The schema 4 value tree, parser, serializer, and initial structural checks exist. Complete schema/semantic validation and deterministic migration from schema 1–3; migration stays in memory unless the user explicitly saves a converted file. Preserve represented behavior or block the affected plan with a diagnostic.
+- **Implemented checkpoint (2026-12-10):** Schema 4 value parsing/serialization, document structural validation, project-aware component/property/type checks, asset and Scene-reference validation, and lossless source serialization are wired into the review workflow. Migration from schema 1–3 is still open and must stay in memory unless the user explicitly saves a converted file. Preserve represented behavior or block the affected plan with a diagnostic.
 - Support document-wide object/component IDs, parent references independent of array order, stable asset/object/component references, and structured serialized property values.
 - Implement multiple root Canvases and nested Canvas objects with render mode, CanvasScaler, sorting, camera/display references, and raycaster settings. Represent full RectTransform anchors, pivot, position, size/offset mode, rotation, scale, active state, and sibling order.
 - Keep arbitrary compatible compiled Components open-ended. Support documented serialized property types; diagnose opaque custom serialization, unsupported values, unavailable package types, and prefab-only workflows rather than claiming they work.
 
-**Gate:** schema 4 examples parse/serialize/validate; v1–v3 fixtures migrate without source mutation and preserve supported meaning. Review the actual JSON contract and diagnostics before Build integration.
+**Remaining gate:** User manually imports and reviews the schema 4 examples in Unity; later add v1–v3 migration fixtures and verify behavior-preserving conversion before claiming migration support.
 
 #### Phase 4B — Connect the review plan to schema 4
 
-- Generate one deterministic operation graph from the validated/migrated document and target scene; the review window and executor consume that same graph.
+- **Implemented checkpoint (2026-12-10):** The review window now creates selectable schema 4 GameObject, Component, dependency, and event operations; the executor receives the checked operation IDs and re-analysis verifies plan consistency before Build. The plan and executor are not yet a single shared operation-graph data model.
 - Show Canvas/RectTransform/component/property/reference changes with before/after values and understandable dependencies. Users can select groups or individual operations. Unselected updates preserve the scene; unchecked content never means delete.
 - Revalidate document, target scene, relevant scene state, assets/types, and dependency closure before Build. On stale input, refresh the plan, preserve selection only for unchanged operation IDs, and leave new operations unselected.
 
-**Gate:** representative multi-Canvas responsive documents produce a stable, fully reviewable plan; invalid subsets cannot enable Build.
+**Remaining gate:** User manually checks representative multi-Canvas plans, selection/dependency closure, and stale-plan refresh in Unity. Consolidate planner/executor around one operation model if later changes reveal selection drift.
 
 #### Phase 4C — Execute hierarchy, Canvas, and layout operations
 
-- Create/find all selected objects before parenting so document order does not matter. Apply full RectTransforms, nested/multiple Canvas settings, supported layouts, masks/clipping, and generic component additions while preserving unowned/unselected scene content.
+- **Implemented checkpoint (2026-12-10):** Selected objects are found/created before parenting; full RectTransforms, multiple/nested Canvas settings, CanvasScaler, GraphicRaycaster settings, active state, sibling order, and selected generic Component additions are applied. Layout groups, masks/clipping adapters, and their interaction diagnostics remain incomplete.
 - Respect author-requested static/dynamic Canvas organization. Never auto split/merge Canvases or promise performance improvements without measurement.
 - Keep all additions/updates/references explicit and Undoable; deletion remains opt-in and individually reviewed after ownership can be proven.
 
-**Gate:** manually inspect generated hierarchy and Game view at target aspect ratios, including nested clipping/layout and multiple Canvases; rebuild and Undo without duplicates or collateral changes.
+**Remaining gate:** User manually inspects generated hierarchy/Game view at target aspect ratios, multiple Canvas behavior, rebuild, cancellation, and Undo. Test clipping/layout after their dedicated adapters exist.
 
 #### Phase 4D — Generic serialized properties and references
 
-- Make every Unity-serialized field/property that Unity exposes through `SerializedObject` configurable when its value can be represented and assigned safely. This includes primitives, enums, nested structs, arrays/lists, and asset/document/scene object references; add adapters for additional serialized shapes instead of imposing a UI-component allowlist. Apply components before cross-object references.
+- **Implemented checkpoint (2026-12-10):** Generic compiled Components can use the implemented primitive, enum, nested serialized object, array, vector/color/rect/quaternion, and supported asset/document/Scene-reference assignment paths. Components are attached before their configured references are assigned. This is a bounded initial subset, not the entire `SerializedObject` surface.
 - Any compatible compiled runtime Component is eligible when its serialized fields are supported; do not restrict authors to a UI control catalog. “Any changeable property” means the complete supported Unity serialization surface, not arbitrary runtime C# setters/methods or nonserialized state. Add explicit adapters for `[SerializeReference]`, package custom serializers, and persistent UnityEvent wiring before claiming those workflows. Unsupported serialized shapes must be identified by exact component/property path and reported before scene mutation.
 - Add project-aware type/field/enum discovery and examples so AI can use real serialized paths and valid values rather than guessing. The catalog can be developed with this translator; the portable AI skill itself remains Phase 6.
 - Keep event bindings explicit and separately selectable, preserving unrelated listeners and never invoking methods during Build.
 
-**Gate:** verify representative built-in UGUI and custom component fields, including the listed UGUI Text settings, plus missing paths, type/value mismatches, and unresolved references. Unsupported shapes must fail before scene mutation.
+**Remaining gate:** User manually verifies representative built-in UGUI/custom fields and resolved references. Expand value-kind compatibility checks and add adapters for unsupported Unity serialization shapes; ensure unsupported cases fail before Scene mutation.
 
 #### Phase 4E — Finish execution recovery and acceptance
 
@@ -276,7 +276,7 @@ The Phase 4 gates above subsume the earlier checklist: the reviewed operation gr
 
 **Exit review:** User manually builds in Unity, inspects hierarchy, undoes/rebuilds, and tries representative interactions before the next phase.
 
-**Implementation checkpoint (2026-11-09):** Connected the reviewed selection to an undo-grouped, incremental Build action and separate progress window. The initial executor supports the implemented schema 1–3 Canvas preset, selected Text/Button/Image/Node objects, selected compiled component configurations, and two-pass component attachment/reference assignment. It creates selected objects before parenting, revalidates the document/scene plan immediately before mutation, honors Cancel at operation boundaries, and rolls back the current build on cancellation or failure. The builder no longer chooses or adds an input backend; it reports a missing EventSystem as information. This is a first Phase 4 slice, not the full Phase 4 deliverable: full RectTransform/render-mode/multi-Canvas/layout/masking authoring, generated event bindings, explicit deletion, and all custom/prefab workflows remain pending. Unity Editor compile, Build, Undo, Cancel, and visual checks are still required.
+**Implementation checkpoint (2026-12-10):** Connected schema 4 into the existing reviewed selection and incremental Build path. Current support includes full RectTransform values, multiple/nested Canvas settings, generic compiled Components and supported serialized properties/references, declared Scene-reference assignment controls, and persistent UnityEvent listener addition. Schemas 1–3 continue through their existing builder. Automatic migration, layout-specific behavior, complete serialized type support, event replacement/removal, and prefab/custom serializer integrations remain pending. Unity Editor compile, Build, Undo, Cancel, and visual checks for schema 4 are still required.
 
 ### Phase 5 — Unity behavior, input, and third-party integration
 

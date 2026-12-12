@@ -318,7 +318,7 @@ namespace AZSoftStudio.UIWeaver
             if (value == null || value.Kind != UIWJsonValue.ValueKind.Object || value.Properties.Count != 1)
                 return Fail(location + " must be a single typed UIWeaver reference object.", out error);
             string key = value.Properties[0].Name;
-            if (key != "$asset" && key != "$builtinAsset" && key != "$object" && key != "$component" && key != "$sceneReference" && key != "$enum")
+            if (key != "$asset" && key != "$builtinAsset" && key != "$object" && key != "$transform" && key != "$component" && key != "$sceneReference" && key != "$enum")
                 return Fail(location + " uses an unsupported reference kind '" + key + "'.", out error);
             return ValidateJsonValue(value, objects, componentOwners, sceneReferenceIds, location, out error);
         }
@@ -337,7 +337,7 @@ namespace AZSoftStudio.UIWeaver
             if (value.Kind != UIWJsonValue.ValueKind.Object) return true;
 
             string marker = null;
-            string[] markers = { "$asset", "$builtinAsset", "$object", "$component", "$sceneReference", "$enum" };
+            string[] markers = { "$asset", "$builtinAsset", "$object", "$transform", "$component", "$sceneReference", "$enum" };
             for (int i = 0; i < markers.Length; i++)
                 if (value.Has(markers[i]))
                 {
@@ -368,6 +368,13 @@ namespace AZSoftStudio.UIWeaver
                 if (!ValidateKeys(payload, new[] { "objectId" }, location + ".$object", out error)) return false;
                 string objectId;
                 if (!ReadString(payload.Get("objectId"), out objectId) || !objects.ContainsKey(objectId)) return Fail(location + " references missing object ID.", out error);
+                return true;
+            }
+            if (marker == "$transform")
+            {
+                if (!ValidateKeys(payload, new[] { "objectId" }, location + ".$transform", out error)) return false;
+                string objectId;
+                if (!ReadString(payload.Get("objectId"), out objectId) || !objects.ContainsKey(objectId)) return Fail(location + " references a missing object's RectTransform.", out error);
                 return true;
             }
             if (marker == "$component")

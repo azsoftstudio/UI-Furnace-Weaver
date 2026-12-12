@@ -1,5 +1,37 @@
 # UIWeaver Error Log
 
+## 2026-12-11 — Mission Control sample used invalid Toggle and CanvasGroup serialized paths
+
+- **Failure:** Unity 6000.3.16f1 reported UIW2101 for Toggle `m_Graphic` and CanvasGroup native properties, and UIW6003 for Toggle event `m_OnValueChanged`.
+- **Root cause:** The sample inferred private-style serialized names from Inspector concepts. In this UGUI version Toggle exposes `graphic` and `onValueChanged` as public serialized fields. CanvasGroup exposes native-backed runtime properties without matching serialized properties discoverable by this builder path.
+- **Correction:** Changed the Toggle references to `graphic` and `onValueChanged`; removed CanvasGroup property assignments while retaining the component and configuring it via the example controller's runtime API. Incremented the sample document revision to `1.0.1`.
+- **Verification:** Confirmed names against the host UGUI source and ran `git diff --check`. Re-analyze, Build, and Play Mode behavior remain manual Editor checks.
+- **Prevention:** Verify each schema property and UnityEvent path with the target type's actual SerializedObject field names; public API properties are not necessarily serialized property paths.
+
+## 2026-12-11 — Schema 4 could not reference implicit RectTransforms
+
+- **Failure:** Generic UGUI components such as ScrollRect and Slider require RectTransform-valued fields, but schema 4 only represented GameObject and explicitly declared Component references.
+- **Root cause:** RectTransform is created implicitly for every UIW object and has no separate component ID, so those standard UGUI references had no representable JSON value.
+- **Correction:** Added the typed `$transform` reference across document validation, review dependencies, and the Scene builder; the mission-control example uses it for scroll viewports/content and slider fill/handle targets.
+- **Verification:** Source review only. Analyze/Build and interaction of the example remain manual Unity checks.
+- **Prevention:** Before claiming generic Unity component composition, enumerate the destination field types used by common UGUI components and ensure each reference type has an explicit, validated representation.
+
+## 2026-12-11 — Schema 4 example used a non-existent Text font-size field
+
+- **Failure:** Preflight reported UIW2101 for `objects[1].components[0].properties[1]` because `UnityEngine.UI.Text` had no serialized field path named `m_FontSize`.
+- **Root cause:** The example treated the Inspector's Font Size setting as a root-level field. Current uGUI stores font settings in the serialized `m_FontData` structure, so the path is `m_FontData.m_FontSize`.
+- **Correction:** Updated the Schema4Draft example and its content revision to `1.0.1`, and corrected the documented migration mapping.
+- **Verification:** Source review and `git diff --check` only. The example still needs to be re-analyzed and built in the user's Unity project.
+- **Prevention:** Use Unity `SerializedObject.FindProperty` paths as exposed by the target package/version, not inferred names from Inspector labels or public C# properties.
+
+## 2026-12-11 — Schema 4 preflight used a shadowed local name
+
+- **Failure:** Unity compilation reported CS0136 because the scene-reference branch declared `targetComponent` even though that name was already used in an enclosing schema 4 event-analysis scope.
+- **Root cause:** A local added to validate a scene-assigned event target reused a name already declared in the same C# declaration space.
+- **Correction:** Renamed the branch-local variable to `assignedTargetComponent` so its purpose and scope are distinct.
+- **Verification:** Source inspection and `git diff --check`; Unity recompilation still needs confirmation in the Editor.
+- **Prevention:** When adding locals inside branches or nested scopes, inspect enclosing declarations for name collisions and recompile in Unity after Editor code changes.
+
 ## 2026-12-10 — GameObject icons blended into the light hierarchy
 
 - **Failure:** The GameObject icon was difficult to distinguish from the hierarchy background in Unity's light Editor theme.

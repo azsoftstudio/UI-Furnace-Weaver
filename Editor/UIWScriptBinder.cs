@@ -402,7 +402,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             }
         }
 
-        private static bool IsEditorOnlyAssembly(ReflectionAssembly assembly)
+        internal static bool IsEditorOnlyAssembly(ReflectionAssembly assembly)
         {
             string assemblyName = assembly.GetName().Name;
             if (assemblyName.StartsWith("UnityEditor", StringComparison.Ordinal)) return true;
@@ -498,7 +498,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             return true;
         }
 
-        private static bool TryGetSerializedFieldCached(Type rootType, string propertyPath, out Type finalType, out string error)
+        internal static bool TryGetSerializedFieldCached(Type rootType, string propertyPath, out Type finalType, out string error)
         {
             Dictionary<string, Type> fields;
             if (SerializedFieldTypeCache.TryGetValue(rootType, out fields) && fields.TryGetValue(propertyPath, out finalType))

@@ -2,6 +2,38 @@
 
 This file records UIWeaver package and example-document changes. UIW JSON files keep their own semantic `version` field, but do not contain change-log arrays.
 
+## 3.1.1 — 2026-12-11 (Correct Mission Control serialized paths)
+
+- Corrected the Toggle's graphic field to Unity's serialized `graphic` field and its value-change event path to `onValueChanged`.
+- Removed unsupported generic serialized assignments from CanvasGroup. The component remains attached; the demo controller configures it through its public runtime API when opening the dialog.
+- Incremented `Schema4MissionControl.json` content revision to `1.0.1` and documented the correction.
+- Verified these field names against the host UGUI source. `git diff --check` only; re-analyze/build and interaction still require manual Unity Editor verification.
+
+## 3.1.0 — 2026-12-11 (Schema 4 RectTransform references and responsive stress example)
+
+- Added the typed `$transform` reference so schema 4 can configure Unity fields that require a document object's RectTransform, including ScrollRect viewports/content and Slider fill/handle slots. Validation verifies the object ID, review plans include the referenced object dependency, and Build resolves it to the generated RectTransform.
+- Added `Schema4MissionControl.json`, a responsive 112-GameObject example with multiple/root and nested Canvases, reference-resolution scaling, layout groups, content fitting, masked scrolling, Buttons, Toggle, Slider, an optional Scene reference, a Sprite asset reference, grouped changes, and persistent UnityEvent bindings.
+- Added the external `UIWDemoMissionController` example script for page navigation, modal confirmation, density/accent controls, and transient notifications. It does not load scenes or require an input package; the project must provide its own EventSystem/input module for interaction.
+- Updated schema, format, README, and example guides. The new sample document starts at content version `1.0.0`.
+- `git diff --check` and source review only. Unity compile, Build, Undo, Play Mode interaction, and wide/square/portrait layout checks remain manual Editor verification.
+
+## 3.0.1 — 2026-12-11 (Correct schema 4 Text font-size path)
+
+- Corrected the Schema4Draft example's legacy uGUI Text font-size serialized path to `m_FontData.m_FontSize`, and incremented that document's content version to `1.0.1`.
+- Corrected the documented v1-to-v4 Text migration mapping to use Unity's nested FontData serialized paths.
+- The old root-level `m_FontSize` path caused UIW2101 because it is not a serialized field on `UnityEngine.UI.Text`; current uGUI stores it inside its serialized `m_FontData` field.
+- `git diff --check` only; manually re-analyze/build the example in Unity to confirm the project import and assignment.
+
+## 3.0.0 — 2026-12-10 (Initial schema 4 translator)
+
+- Connected schema 4 parsing and validation to the read-only review planner and incremental, cancellable, Undo-aware Scene Build path.
+- Added reviewable GameObject/component/event operations, hierarchy and reference dependencies, Canvas/CanvasScaler/GraphicRaycaster configuration, full RectTransform application, multi-Canvas hierarchies, generic serialized property assignment, asset/document/scene references, and persistent UnityEvent listener additions.
+- Added indexed operation and object lookups during analysis to avoid repeated linear scans as hierarchy and component counts grow.
+- Added Scene-reference ObjectFields in the review window so documents can declare and receive project-specific Scene objects before Build.
+- Kept schema 1–3 processing on its existing path and updated the public README, format guide, sample guide, schema description, and development status.
+- Known limits: no automatic schema 1–3 migration; no full Unity serialization coverage or prefab/custom-serializer adapter; unsupported property values fail and roll back; event update/removal workflows are not implemented.
+- Static source review only. Unity compilation, review-window layout, schema 4 Build/Undo/cancel, references, multi-Canvas behavior, and UnityEvent behavior still require manual Editor verification.
+
 ## 2.5.25 — 2026-12-10 (Light theme hierarchy icon contrast)
 
 - Darkened the UI Hierarchy GameObject and Canvas icons in Unity's light Editor theme; retained their normal appearance in the dark theme.

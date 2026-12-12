@@ -23,6 +23,12 @@ namespace AZSoftStudio.UIWeaver.Editor
         internal static bool TryCreateSteps(UIWDocument document, Scene targetScene, HashSet<string> selected,
             out List<UIWBuildStep> steps, out string error)
         {
+            return TryCreateSteps(document, targetScene, selected, null, out steps, out error);
+        }
+
+        internal static bool TryCreateSteps(UIWDocument document, Scene targetScene, HashSet<string> selected,
+            Dictionary<string, UnityEngine.Object> sceneReferenceAssignments, out List<UIWBuildStep> steps, out string error)
+        {
             steps = new List<UIWBuildStep>();
             error = null;
             if (document == null || targetScene != SceneManager.GetActiveScene() || !targetScene.IsValid() || !targetScene.isLoaded)
@@ -32,8 +38,7 @@ namespace AZSoftStudio.UIWeaver.Editor
             }
             if (document.schemaVersion == 4)
             {
-                error = "Schema 4 is structurally readable but is not connected to the scene executor yet. No scene changes were made.";
-                return false;
+                return UIWBuildExecutorV4.TryCreateSteps(document, targetScene, selected, sceneReferenceAssignments, out steps, out error);
             }
             if (selected == null || selected.Count == 0)
             {

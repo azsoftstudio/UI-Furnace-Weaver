@@ -39,6 +39,7 @@ namespace AZSoftStudio.UIWeaver
                 rootName.TryGetString(out parsedName);
                 rootVersion.TryGetString(out parsedVersion);
                 document = new UIWDocument { format = "uiw", schemaVersion = 4, version = parsedVersion, name = parsedName, schema4 = version4, canvas = null, elements = new List<UIWElement>() };
+                PopulateSchema4Preview(document, version4);
                 return true;
             }
 
@@ -65,6 +66,74 @@ namespace AZSoftStudio.UIWeaver
             }
 
             return true;
+        }
+
+        // The legacy element list is a display projection only. Schema 4 data remains authoritative
+        // in schema4.Root and ToJson always serializes that lossless tree.
+        private static void PopulateSchema4Preview(UIWDocument document, UIWDocumentV4 source)
+        {
+            UIWJsonValue objects = source.Root.Get("objects");
+            if (objects == null || objects.Items == null) return;
+            UIWJsonValue primaryCanvas = null;
+            string primaryCanvasId = null;
+            for (int i = 0; i < objects.Items.Count; i++)
+            {
+                UIWJsonValue candidate = objects.Items[i];
+                if (candidate == null || !candidate.Has("canvas")) continue;
+                primaryCanvas = candidate;
+                UIWJsonValue id = candidate.Get("id");
+                primaryCanvasId = id == null ? null : id.Scalar;
+                break;
+            }
+            if (primaryCanvas == null) return;
+            document.canvas = new UIWCanvas { id = primaryCanvasId, name = ReadPreviewString(primaryCanvas.Get("name")) };
+            document.elements = new List<UIWElement>(Math.Max(0, objects.Items.Count - 1));
+            for (int i = 0; i < objects.Items.Count; i++)
+            {
+                UIWJsonValue item = objects.Items[i];
+                if (ReferenceEquals(item, primaryCanvas)) continue;
+                UIWJsonValue parent = item.Get("parentId");
+                string parentId = parent == null || parent.Kind == UIWJsonValue.ValueKind.Null ? null : parent.Scalar;
+                // The existing tree view has one root row. Keep other root Canvases visible beneath
+                // the primary root for now; their actual parent relation remains unchanged in Root.
+                if (parentId == null) parentId = primaryCanvasId;
+                var preview = new UIWElement
+                {
+                    id = ReadPreviewString(item.Get("id")),
+                    parentId = parentId,
+                    type = "Node",
+                    name = ReadPreviewString(item.Get("name")),
+                    buildGroup = ReadPreviewString(item.Get("buildGroup")),
+                    active = item.Get("active") != null && item.Get("active").Scalar == "true"
+                };
+                UIWJsonValue rect = item.Get("rectTransform");
+                if (rect != null)
+                {
+                    UIWJsonValue position = rect.Get("anchoredPosition3D");
+                    preview.positionX = ReadPreviewFloat(position == null ? null : position.Get("x"));
+                    preview.positionY = ReadPreviewFloat(position == null ? null : position.Get("y"));
+                    UIWJsonValue size = rect.Get("sizeDelta");
+                    if (size != null)
+                    {
+                        preview.width = ReadPreviewFloat(size.Get("x"));
+                        preview.height = ReadPreviewFloat(size.Get("y"));
+                    }
+                }
+                document.elements.Add(preview);
+            }
+        }
+
+        private static string ReadPreviewString(UIWJsonValue value)
+        {
+            string result;
+            return value != null && value.TryGetString(out result) ? result : null;
+        }
+
+        private static float ReadPreviewFloat(UIWJsonValue value)
+        {
+            double result;
+            return value != null && value.TryGetNumber(out result) && result >= -float.MaxValue && result <= float.MaxValue
+                ? (float)result : 0f;
         }
 
         public string ToJson(bool prettyPrint = true)
@@ -263,6 +332,7 @@ namespace AZSoftStudio.UIWeaver
     public sealed class UIWCanvas
     {
         public string id;
+        [NonSerialized] public string name;
         public int referenceWidth = 1920;
         public int referenceHeight = 1080;
     }
@@ -276,6 +346,7 @@ namespace AZSoftStudio.UIWeaver
         public string name;
         // Optional build-review label only; the UGUI builder does not create a GameObject for this value.
         public string buildGroup;
+        [NonSerialized] public bool active = true;
         public string text;
         public int fontSize = 32;
         public float positionX;

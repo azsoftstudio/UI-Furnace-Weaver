@@ -1,5 +1,21 @@
 # UIWeaver Technical Decisions
 
+## 2026-12-11 — Add a document RectTransform reference kind
+
+**Decision:** Schema 4 adds `{ "$transform": { "objectId": "..." } }` as a typed reference to a document object's generated RectTransform. The parser validates the referenced object, review dependencies include it, and the Editor builder resolves it after object creation.
+
+**Reasoning:** Native UGUI components such as ScrollRect and Slider contain serialized RectTransform fields. A GameObject reference cannot be assigned to those fields, and RectTransform is implicit rather than a separately declared component ID. A distinct marker keeps the JSON intent typed and lets ordinary generic component composition configure those controls.
+
+**Boundary:** This marker does not address general transform references to pre-existing Scene objects; those remain explicit Scene references and require a compatible declared type. Value-to-field compatibility validation still needs broader coverage.
+
+## 2026-12-10 — Connect schema 4 to reviewed Scene translation
+
+**Decision:** Make schema 4 usable through the existing review-first workflow. Analyze resolves available compiled Component types and field paths, validates project-dependent asset and Scene references, and creates selectable object/component/event operations with dependencies. Build revalidates the plan and applies the selected operations incrementally with Undo and cancellation.
+
+**Reasoning:** Schema 4 is the generic object/Component bridge needed for responsive and multi-Canvas uGUI documents. It should use Unity's serialized component model rather than a closed list of named controls, while keeping the actual Scene mutation under the user's reviewed Build action.
+
+**Boundary:** This is an initial translator, not universal Unity serialization support. Automatic migration from schemas 1–3, prefab/custom-serializer adapters, layout-specific semantics, broad serialized type coverage, and UnityEvent update/removal remain open. Unity Editor compilation and manual acceptance are required before calling the implementation stable.
+
 ## 2026-12-10 — Improve hierarchy icon contrast in the light theme
 
 **Decision:** Apply a restrained dark tint to the UI Hierarchy GameObject and Canvas icons in the light Editor theme, and leave them untinted in the dark theme.

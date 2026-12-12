@@ -1,7 +1,7 @@
 {
   "format": "uiw",
   "schemaVersion": 4,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Schema 4 Responsive Menu Draft",
   "requirements": [],
   "sceneReferences": [],
@@ -61,7 +61,7 @@
           "assembly": "UnityEngine.UI",
           "properties": [
             { "path": "m_Text", "value": "MISSION CONTROL" },
-            { "path": "m_FontSize", "value": 40 },
+            { "path": "m_FontData.m_FontSize", "value": 40 },
             { "path": "m_RaycastTarget", "value": false }
           ]
         }
